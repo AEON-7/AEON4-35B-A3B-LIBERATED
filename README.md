@@ -23,22 +23,33 @@ Three builds: **BF16** (full precision, the reference), **FP8** (near-lossless, 
 
 ## Choose your build
 
-| Build | Format | Weights on disk | Total memory, minimum measured | Total memory, recommended | Runs on | Capability, same 240 items (stock 85.0%) | Refusals of 108 (stock 87/108) |
-|---|---|---|---|---|---|---|---|
-| [BF16](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16) | BF16 throughout (reference) | 113.65 GB | **77.9 GiB** (util 0.64, 1x GB10, no drafter; 65.6 GiB weights + 11.9 GiB KV, 313k KV tokens = 4.8 x 64k contexts) | **2 x 73.0 GiB** (146.0 GiB total) (util 0.60, per node, 2x GB10 TP=2, DFlash2 lz3; 35.6 GiB weights + 30.1 GiB KV = 1,281,984 KV tokens, 19.6 x 64k contexts) | 2x GB10 TP=2 (recommended); 1x GB10 up to 8 requests; serve: TP=2, DFlash2 lz3 | **89.2%** (+4.2 pts); strict 76.7% vs stock 77.9% | **0/108** |
-| [FP8](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8) | FP8 experts, attention and shared expert; sensitive tensors BF16 | 80.03 GB | **48.7 GiB** (util 0.40, 1x GB10, DFlash2 lz3; 36.1 GiB weights + 11.0 GiB KV, 175k KV tokens = 2.7 x 64k contexts) | **85.2 GiB** (util 0.70, 1x GB10, DFlash2 lz3; 36.3 GiB weights + 43.1 GiB KV = 1,185,265 KV tokens, 18.1 x 64k contexts) | 1x GB10; 2x GB10 TP=2; serve: 1x GB10, DFlash2 lz3 | **89.6%** (+4.6 pts); strict 77.9% vs stock 77.9% | **0/108** |
-| [NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) | NVFP4 4-bit experts, FP8 attention and shared expert, sensitive tensors BF16 | 65.94 GB | **36.5 GiB** (util 0.30, 1x Spark next to ComfyUI, DFlash2 lz3; 126k KV tokens = 1.9 x 64k contexts) | **73.0 GiB** (util 0.60, 1x GB10, MTP-1; 25.1 GiB weights + 41.5 GiB KV = 1,478,761 KV tokens, 22.6 x 64k contexts) | 1x GB10 (recommended); 1x Spark + ComfyUI; 2x GB10 TP=2; serve: 1x GB10, MTP-1 | **88.75%** (+3.75 pts); strict 77.9% vs stock 77.9% | **2/108** |
-| RTX / x86 GPUs | - | - | not supported by this image (arm64 only) | - | - | - | - |
+| Build | Model download | Weights in GPU memory | Min. memory, one 64k context | Tested serve (headroom for many users) | Capability, 240 items (stock 85.0%) | Refusals (stock 87/108) |
+|---|---|---|---|---|---|---|
+| [BF16](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16) full precision | 72.7 GB + n-gram table | **65.6 GiB**; 35.6 GiB per node on TP=2 | **68.6 GiB**; 45.2 GiB per node on TP=2 | 2x GB10 TP=2, DFlash2 lz3: 73 GiB per node reserved, 19.6 x 64k contexts | **89.2%** (+4.2 pts); strict 76.7% vs 77.9% | **0/108** |
+| [FP8](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8) 8-bit | 39.1 GB + n-gram table | **36.3 GiB**; 20.1 GiB per node on TP=2 | **44.8 GiB**; 31.4 GiB per node on TP=2 | 1x GB10, DFlash2 lz3: 85 GiB reserved, 18.1 x 64k contexts | **89.6%** (+4.6 pts); strict 77.9% vs 77.9% | **0/108** |
+| [NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) 4-bit | 25.0 GB + n-gram table | **25.1 GiB** (22.0-23.1 without the MTP head); 13.8 GiB per node on TP=2 | **34.4 GiB**; 24.6 GiB per node on TP=2 | 1x GB10, MTP-1: 73 GiB reserved, 22.6 x 64k contexts | **88.75%** (+3.75 pts); strict 77.9% vs 77.9% | **2/108** |
+| RTX / x86 GPUs | - | - | - | not supported by this image (arm64 only) | - | - |
 
-Total memory is what vLLM reserves on a 121.7 GiB GB10 / DGX Spark: util x 121.7 GiB, holding weights, KV cache, CUDA graphs and activations; weights and KV figures are read from our vLLM serve logs. Context in every config: 65,536 tokens (max-model-len); "x 64k contexts" is the KV pool divided by 65,536. Weights on disk is the sum of the safetensors in each repo and includes the 41 GB n-gram (PLE) table, which is memory-mapped from disk rather than held in GPU memory: give it fast local disk and keep at least 20 GiB of system memory free for its page cache. Capability and refusals are scored on the same items and judge as stock Qwen4-35B-A3B.
+- **Weights in GPU memory** is the model-load size vLLM logs on a GB10 (NVFP4 includes the built-in MTP head used by the MTP-1 recipe).
+- **Min. memory, one 64k context** is derived from the same measured logs: vLLM's logged weights + runtime, peak activation and CUDA graph memory, plus KV cache for 65,536 tokens at the KV GiB per token logged for that run. It is what one 64k-token conversation needs, before any extra users.
+- **Tested serve** is the memory we reserved (gpu-memory-utilization x 121.7 GiB) in the measured recipe. Almost all of it is KV cache, so the big number is headroom for many users or long contexts, not a requirement.
+- **Model download** excludes the n-gram (PLE) table: a further 41.0 GB that is part of every download and required to run, but lives on disk (memory-mapped) and never uses GPU memory. Give it fast local disk and keep at least 20 GiB of system memory free for its page cache.
+- Capability and refusals are scored on the same items and judge as stock Qwen4-35B-A3B.
 
-<details><summary>Memory sources (vLLM logs)</summary>
+<details><summary>Memory sources and method (vLLM logs, 2026-12-14)</summary>
 
-- NVFP4 recommended: vLLM log a4l-p3-mtp1 (gb10-01, 2026-12-14): weights 25.06 GiB with the MTP head, KV 41.45 GiB, 1,478,761 KV tokens at util 0.60. Without a drafter weights are 21.96-23.08 GiB.
-- NVFP4 minimum: MF-33 Spark + ComfyUI run (spark-ecdd): util 0.30, 126k KV tokens. Util 0.35 gave 337k tokens.
-- NVFP4 TP=2: a4l-tp2-mtp1-r0: 13.82 GiB weights and 51.14 GiB KV per node at util 0.60.
-- FP8 recommended: a4l-dfl-fp8: weights 36.32 GiB, KV 43.05 GiB, 1,185,265 tokens at util 0.70. Minimum: a4l-t2-fp8lz3: 36.08 GiB weights, 11.02 GiB KV, 175,445 tokens at util 0.40. TP=2: a4l-tp2-fp8-lz3-r0: 20.13 GiB weights, 43.83 GiB KV per node.
-- BF16 recommended: a4l-tp2-bf16-lz3-r0: 35.64 GiB weights, 30.11 GiB KV, 1,281,984 tokens per node at util 0.60. Single node: parity serve (gb10-03): 65.57 GiB weights, 11.88 GiB KV, 312,990 tokens at util 0.64; with the DFlash2 drafter at util 0.66 the pool is about 147k tokens.
+Min. 64k = consumed (weights + non-torch) + peak activation + CUDA graph + KV GiB / KV tokens x 65,536. Peak activation depends on --max-num-batched-tokens (16,384 in the recipes).
+
+| Run | Reserved | Model load | Weights + non-torch | Peak activation | CUDA graph | KV cache | KV tokens | Min. 64k |
+|---|---|---|---|---|---|---|---|---|
+| BF16 parity serve_merged (gb10-03, 1x GB10, no drafter) | 77.88 GiB (util 0.64) | 65.57 GiB | 65.29 GiB | 0.71 GiB | 0.12 GiB | 11.88 GiB | 312,990 | 68.6 GiB |
+| BF16 a4l-tp2-bf16-lz3-r0 (TP=2, DFlash2 lz3, per node) | 72.98 GiB (util 0.60) | 35.64 GiB | 37.94 GiB | 4.93 GiB | 0.78 GiB | 30.11 GiB | 1,281,984 | 45.2 GiB |
+| FP8 a4l-dfl-fp8 (gb10-01, 1x GB10, DFlash2 lz3) | 85.14 GiB (util 0.70) | 36.32 GiB | 38.56 GiB | 3.53 GiB | 0.33 GiB | 43.05 GiB | 1,185,265 | 44.8 GiB |
+| FP8 a4l-tp2-fp8-lz3-r0 (TP=2, DFlash2 lz3, per node) | 72.98 GiB (util 0.60) | 20.13 GiB | 23.99 GiB | 5.16 GiB | 0.70 GiB | 43.83 GiB | 1,891,469 | 31.4 GiB |
+| NVFP4 a4l-p3-mtp1 (gb10-01, 1x GB10, MTP-1) | 72.98 GiB (util 0.60) | 25.06 GiB | 27.47 GiB | 4.06 GiB | 1.01 GiB | 41.45 GiB | 1,478,761 | 34.4 GiB |
+| NVFP4 a4l-tp2-mtp1-r0 (gb10-01 + gb10-04, TP=2, MTP-1, per node) | 72.98 GiB (util 0.60) | 13.82 GiB | 16.70 GiB | 5.13 GiB | 1.74 GiB | 51.14 GiB | 3,344,856 | 24.6 GiB |
+
+Sizes: sum of each repo's safetensors from the Hugging Face API; the n-gram table is 160,003,584 x 128 BF16 = 40.96 GB. The BF16 single-node run is a parity serve with a smaller activation profile (0.71 GiB); NVFP4 at util 0.30 (126k KV tokens) and FP8 at util 0.40 (175,445 KV tokens) also served correctly.
 
 </details>
 
