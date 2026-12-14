@@ -76,7 +76,7 @@ Find your config below. Run its steps 1 to 8 in order, one code block at a time.
 1. Set the variables. Paste this block into the shell.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -180,7 +180,7 @@ Done. Tell the user: the server is at `http://<this-host>:$PORT/v1`, model name 
 1. Set the variables. Paste this block into the shell.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -292,7 +292,7 @@ Done. Tell the user: the server is at `http://<this-host>:$PORT/v1`, model name 
 1. Set the variables. Paste this block into the shell.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -406,7 +406,7 @@ This config uses two nodes. Do steps 1-4 on both nodes. Do step 5 on node 1 firs
 1. Set the variables. Paste this block into the shell. On node 1 change `RANK=0` to `RANK=1` and `MY_IP` to node 1's RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -520,7 +520,7 @@ Done. Tell the user: the server is at `http://<this-host>:$PORT/v1`, model name 
 1. Set the variables. Paste this block into the shell.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
 export AEON4_REV="dc88bb18549be6eddc211f472af459125487eaa0"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -634,7 +634,7 @@ This config uses two nodes. Do steps 1-4 on both nodes. Do step 5 on node 1 firs
 1. Set the variables. Paste this block into the shell. On node 1 change `RANK=0` to `RANK=1` and `MY_IP` to node 1's RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
 export AEON4_REV="dc88bb18549be6eddc211f472af459125487eaa0"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -758,7 +758,7 @@ This config uses two nodes. Do steps 1-4 on both nodes. Do step 5 on node 1 firs
 1. Set the variables. Paste this block into the shell. On node 1 change `RANK=0` to `RANK=1` and `MY_IP` to node 1's RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-BF16"
 export AEON4_REV="e9dc7e22609445aa979d63f691632e4f6b523807"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -880,7 +880,7 @@ Done. Tell the user: the server is at `http://<this-host>:$PORT/v1`, model name 
 1. Set the variables. Paste this block into the shell.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-BF16"
 export AEON4_REV="e9dc7e22609445aa979d63f691632e4f6b523807"
 export HF_CACHE="$HOME/.cache/huggingface"

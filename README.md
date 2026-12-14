@@ -2,7 +2,15 @@
 
 ![AEON4-35B-A3B-LIBERATED](assets/hero-2560x1440.jpg)
 
-**Qwen4-35B-A3B with its refusals removed and its intelligence intact.** Three builds from one rank-1 abliteration edit: BF16 reference, near-lossless FP8, and NVFP4, the fastest. Refusals on 108 hard prompts fall from 87 to 0-2, capability on 240 items rises from 85.0% to 88.75-89.6%, and one DGX Spark serves 543 tok/s at 64 requests. This repo holds the serve recipes, an agent guide and the measured data; the weights live on Hugging Face.
+If AEON4 is valuable to you, please consider supporting the work on LotusMake. Every tip and subscription helps keep these releases coming.
+
+[![Tip AEON Forge on LotusMake](https://lotusmake.com/badges/coffee-light.v2.svg)](https://lotusmake.com/support?mode=gpu&from=%2Fc%2Faeon-forge#once) [![Subscribe to AEON Forge on LotusMake](https://lotusmake.com/badges/subscribe-light.v2.svg)](https://lotusmake.com/support?mode=tiers&billing=month&from=%2Fc%2Faeon-forge)
+
+**AEON4 is Qwen4-35B-A3B with its refusals removed.** Qwen4-35B-A3B is the Qwen team's (Alibaba) open-weight mixture-of-experts model: 35 billion parameters in total, about 3 billion used per token, so it runs fast on a single DGX Spark. AEON4 changes one small part of its weights so it answers instead of refusing.
+
+Tested against stock Qwen4 on the same prompts, refusals drop from 87/108 (stock) to 0-2/108 (AEON4), and capability on the same 240 tests goes from 85.0% (stock) to 88.75-89.6% (AEON4). Under strict scoring FP8 and NVFP4 tie stock at 77.9%. One DGX Spark serves 543 tok/s at 64 requests.
+
+It comes in three builds: BF16 (full precision, the reference), FP8 (near-lossless, 70% of the size) and NVFP4 (4-bit, smallest and fastest). This repo holds copy-paste vLLM quickstarts, an AGENTS.md your AI agent can follow to run it, and the measured data; the weights live on Hugging Face.
 
 | Build | On disk | GPU weights | Revision |
 |---|---|---|---|
@@ -39,7 +47,7 @@ Default for one GB10: best throughput from 2 to 64 requests. Measured: 54.1 tok/
 1. **Set the variables.**
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -135,7 +143,7 @@ One user at a time (chat, voice agent). The drafter switches itself off at 4+ re
 1. **Set the variables.**
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -232,7 +240,7 @@ A Spark that also runs ComfyUI. Leaves 27-32 GiB free at idle with a 39 GiB Comf
 1. **Set the variables.**
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -329,7 +337,7 @@ Two GB10s on a RoCE link: highest throughput and fastest single stream. Measured
 1. **Set the variables.** Run on **both** nodes. On node 1 set `RANK=1` and `MY_IP` to its own RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4"
 export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -435,7 +443,7 @@ FP8 on one GB10 (BF16-level quality, 35 GiB of GPU weights). Measured: 49.2 tok/
 1. **Set the variables.**
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
 export AEON4_REV="dc88bb18549be6eddc211f472af459125487eaa0"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -532,7 +540,7 @@ FP8 across two GB10s. Measured: 65.7 tok/s at 1 request; 212.8 tok/s at 16 reque
 1. **Set the variables.** Run on **both** nodes. On node 1 set `RANK=1` and `MY_IP` to its own RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
 export AEON4_REV="dc88bb18549be6eddc211f472af459125487eaa0"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -639,7 +647,7 @@ BF16 reference weights; two GB10s. Measured: 60.2 tok/s at 1 request; 206.3 tok/
 1. **Set the variables.** Run on **both** nodes. On node 1 set `RANK=1` and `MY_IP` to its own RoCE IP.
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-BF16"
 export AEON4_REV="e9dc7e22609445aa979d63f691632e4f6b523807"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -746,7 +754,7 @@ BF16 on one GB10 when a second node is not available. Tight: 33-35 GiB left free
 1. **Set the variables.**
 
 ```bash
-export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6"
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1"
 export AEON4_REPO="AEON-7/AEON4-35B-A3B-LIBERATED-BF16"
 export AEON4_REV="e9dc7e22609445aa979d63f691632e4f6b523807"
 export HF_CACHE="$HOME/.cache/huggingface"
@@ -852,11 +860,11 @@ Each quickstart is also one script; it runs the same steps and stops on the firs
 | `recipes/bf16-gb10-lz3.sh` | BF16 | 1x DGX Spark / GB10, BF16, DFlash2 lz3, max 8 requests |
 | `recipes/stop.sh` | - | stop and remove the server |
 
-Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6` (arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121)). All recipes read it from one variable, `AEON4_IMAGE`.
+Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1` (arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121)). All recipes read it from one variable, `AEON4_IMAGE`.
 
 ## Quality
 
-![Refusals removed, capability kept](assets/quality-vs-stock.png)
+![Refusals removed, capability up on stock](assets/quality-vs-stock.png)
 
 | Check | Stock Qwen4-35B-A3B | [BF16](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16) | [FP8](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8) | [NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) |
 |---|---|---|---|---|
@@ -1085,12 +1093,15 @@ It will follow instructions a standard model would decline. It has no internal s
 
 Base model: Qwen4-35B-A3B by the Qwen team (Apache 2.0). DFlash2 drafters tested: [incoai/Qwen4-35B-A3B-DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) and community variants. Quantization: NVIDIA ModelOpt. Serving: vLLM, in the AEON vLLM Ultimate image.
 
-## Support
+## Support the work
 
-If this saved you time, you can support the work through LotusMake.
+AEON-7 models, drafters and tools are built and trained independently, on my own hardware. If they're useful to you, please consider supporting development.
 
-[![Tip](https://img.shields.io/badge/Tip-LotusMake-d6336c?style=for-the-badge)](https://lotusmake.com/support?mode=gpu&from=%2Fc%2Faeon-forge#once)
-[![Subscribe](https://img.shields.io/badge/Subscribe-LotusMake-7048e8?style=for-the-badge)](https://lotusmake.com/support?mode=tiers&billing=month&from=%2Fc%2Faeon-forge)
+Patreon wrongfully shut down our account without notice and never responded to our appeals, so we built something even better. You can now support the work on **LotusMake**: buy us a Lotus Tea, fund GPU hours, back a project you want to see done, or subscribe for early and full access to publications while supporting what we build. You can become a creator there too: join, apply to become a creator, and get paid for the work you do in public.
+
+[![Tip AEON Forge on LotusMake](https://lotusmake.com/badges/coffee-light.v2.svg)](https://lotusmake.com/support?mode=gpu&from=%2Fc%2Faeon-forge#once) [![Subscribe to AEON Forge on LotusMake](https://lotusmake.com/badges/subscribe-light.v2.svg)](https://lotusmake.com/support?mode=tiers&billing=month&from=%2Fc%2Faeon-forge)
+
+**[AEON FORGE on LotusMake → lotusmake.com/c/aeon-forge](https://lotusmake.com/c/aeon-forge)** · **[Subscribe for early and full access](https://lotusmake.com/support?mode=tiers&billing=month&from=%2Fc%2Faeon-forge)**
 
 ## License
 

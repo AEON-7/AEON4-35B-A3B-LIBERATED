@@ -5,7 +5,7 @@
 # Override any variable from the environment, e.g. PORT=8001 bash fp8-tp2-lz3.sh  (TP=2: run with RANK=1 MY_IP=<node1 RoCE IP> on node 1 first, then RANK=0 on node 0)
 set -euo pipefail
 
-export AEON4_IMAGE="${AEON4_IMAGE:-ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-07-v0.33.0-omni-dflash2-ngram-disk-qwen4@sha256:e38878446bdef016a2acdc86423ece0fa9b8abd02827c7fe00c05678e25a20e6}"
+export AEON4_IMAGE="${AEON4_IMAGE:-ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1}"
 export AEON4_REPO="${AEON4_REPO:-AEON-7/AEON4-35B-A3B-LIBERATED-FP8}"
 export AEON4_REV="${AEON4_REV:-dc88bb18549be6eddc211f472af459125487eaa0}"
 export HF_CACHE="${HF_CACHE:-$HOME/.cache/huggingface}"
