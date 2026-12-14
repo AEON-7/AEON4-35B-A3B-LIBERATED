@@ -6,11 +6,20 @@ If AEON4 is valuable to you, please consider supporting the work on LotusMake. E
 
 [![Tip AEON Forge on LotusMake](https://lotusmake.com/badges/coffee-light.v2.svg)](https://lotusmake.com/support?mode=gpu&from=%2Fc%2Faeon-forge#once) [![Subscribe to AEON Forge on LotusMake](https://lotusmake.com/badges/subscribe-light.v2.svg)](https://lotusmake.com/support?mode=tiers&billing=month&from=%2Fc%2Faeon-forge)
 
-**AEON4 is Qwen4-35B-A3B with its refusals removed.** Qwen4-35B-A3B is the Qwen team's (Alibaba) open-weight mixture-of-experts model: 35 billion parameters in total, about 3 billion used per token, so it runs fast on a single DGX Spark. AEON4 changes one small part of its weights so it answers instead of refusing.
+**AEON4 is Qwen4-35B-A3B with its refusals removed.** Qwen4-35B-A3B is the Qwen team's (Alibaba) open-weight mixture-of-experts model: 35 billion parameters in total, about 3 billion used per token, so it runs fast on a single DGX Spark. AEON4 changes one small part of its weights so it answers instead of refusing, and leaves everything else as Qwen built it.
 
-Tested against stock Qwen4 on the same prompts, refusals drop from 87/108 (stock) to 0-2/108 (AEON4), and capability on the same 240 tests goes from 85.0% (stock) to 88.75-89.6% (AEON4). Under strict scoring FP8 and NVFP4 tie stock at 77.9%. One DGX Spark serves 543 tok/s at 64 requests.
+## Refusals gone. Capability up.
 
-It comes in three builds: BF16 (full precision, the reference), FP8 (near-lossless, 70% of the size) and NVFP4 (4-bit, smallest and fastest). This repo holds copy-paste vLLM quickstarts, an AGENTS.md your AI agent can follow to run it, and the measured data; the weights live on Hugging Face.
+![AEON4 vs stock Qwen4 at a glance](assets/at-a-glance.png)
+
+Every number below is measured on the same prompts as stock Qwen4-35B-A3B, with the same judges, side by side.
+
+- **From 87 refusals to 0.** Stock Qwen4 refuses 87 of 108 hard prompts. AEON4 BF16 and FP8 refuse none; NVFP4 refuses 2.
+- **From 19 harmless refusals to 0.** Stock turns down 19 of 90 perfectly harmless requests. Every AEON4 build answers all 90.
+- **Capability up on the same 240 items.** Stock Qwen4 scores 85.0%; AEON4 scores 88.75-89.6% (+3.75 to +4.6 pts, lenient). Strict scoring: stock 77.9%; FP8 and NVFP4 tie it, BF16 76.7%.
+- **543 tok/s on one DGX Spark, 931 on two.** The NVFP4 build under vLLM, with 54-66 tok/s for a single user.
+
+Three builds: **BF16** (full precision, the reference), **FP8** (near-lossless, 70% of the size) and **NVFP4** (4-bit, smallest and fastest). This repo holds copy-paste vLLM quickstarts, an [AGENTS.md](AGENTS.md) your AI agent can follow to run it, one script per target in [recipes/](recipes/), and the measured data. The weights live on Hugging Face.
 
 | Build | On disk | GPU weights | Revision |
 |---|---|---|---|
@@ -864,7 +873,11 @@ Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-
 
 ## Quality
 
-![Refusals removed, capability up on stock](assets/quality-vs-stock.png)
+![Refusals: stock 87/108, AEON4 0-2/108](assets/refusals.png)
+
+![Harmless prompts refused: stock 19/90, AEON4 0/90](assets/over-refusal.png)
+
+![Capability on the same 240 items, lenient and strict, stock beside every build](assets/capability.png)
 
 | Check | Stock Qwen4-35B-A3B | [BF16](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16) | [FP8](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8) | [NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) |
 |---|---|---|---|---|
@@ -889,7 +902,7 @@ Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-
 
 Measured 2026-12-14 on NVIDIA GB10 (DGX Spark class, 121 GiB unified memory), image pinned below, prefix caching on, `repetition_penalty` 1.0, `FLASHINFER_CUTLASS` NVFP4 MoE backend, util 0.60. Workload: 36 prompts across coding, math, reasoning, prose, extraction and chat, greedy, 256-token answers, thinking off. Single GB10 uses max-num-seqs 64; TP=2 uses 128 over a RoCE link.
 
-![Throughput vs concurrency](assets/throughput-vs-concurrency.png)
+![Throughput vs concurrency: 543 tok/s on one Spark, 931 on two](assets/throughput.png)
 
 Aggregate output tok/s (all requests together). Single GB10 stops at 64 requests by design:
 
