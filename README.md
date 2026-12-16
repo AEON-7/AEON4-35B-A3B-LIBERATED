@@ -217,7 +217,7 @@ The earlier recipes A-H also had one script each in `recipes/`. Those scripts ar
 
 ## Speed
 
-Measured 2026-12-14 on NVIDIA GB10 (DGX Spark class, 121 GiB unified memory), image pinned below, prefix caching on, `repetition_penalty` 1.0, `FLASHINFER_CUTLASS` NVFP4 MoE backend, util 0.60. Workload: 36 prompts across coding, math, reasoning, prose, extraction and chat, greedy, 256-token answers, thinking off. Single GB10 uses max-num-seqs 64; TP=2 uses 128 over a RoCE link.
+Measured 2026-12-14 on NVIDIA GB10 (DGX Spark class, 121 GiB unified memory), on the 2026-12-14 v0.33.0 image, prefix caching on, `repetition_penalty` 1.0, `FLASHINFER_CUTLASS` NVFP4 MoE backend, util 0.60. Workload: 36 prompts across coding, math, reasoning, prose, extraction and chat, greedy, 256-token answers, thinking off. Single GB10 uses max-num-seqs 64; TP=2 uses 128 over a RoCE link.
 
 ![Stock vLLM vs the recommended AEON stack on one DGX Spark: at a glance](assets/stock-vs-aeon-at-a-glance.png)
 
