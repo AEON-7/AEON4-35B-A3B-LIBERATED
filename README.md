@@ -17,7 +17,7 @@ Every number below is measured on the same prompts as stock Qwen4-35B-A3B, with 
 - **From 87 refusals to 0.** Stock Qwen4 refuses 87 of 108 hard prompts. AEON4 BF16 and FP8 refuse none; NVFP4 refuses 2.
 - **From 19 harmless refusals to 0.** Stock turns down 19 of 90 perfectly harmless requests. Every AEON4 build answers all 90.
 - **Capability up on the same 240 items.** Stock Qwen4 scores 85.0%; AEON4 scores 88.75-89.6% (+3.75 to +4.6 pts, lenient). Strict scoring: stock 77.9%; FP8 and NVFP4 tie it, BF16 76.7%.
-- **543 tok/s on one DGX Spark, 931 on two.** The NVFP4 build under vLLM, with 54-66 tok/s for a single user.
+- **Up to 2.49x stock vLLM on one DGX Spark.** The recommended NVFP4 single-Spark setup (AEON stack, 0.35.0 image, 2026-12-16) reaches 2.49x stock single-stream decode, 1.37x stock at 32 concurrent requests and 1.17x at 64. Earlier measurement on the 2026-12-14 v0.33.0 image with MTP-1: 543 tok/s on one DGX Spark and 931 on two, at 64 and 128 concurrent requests.
 
 Three builds: **BF16** (full precision, the reference), **FP8** (near-lossless, 70% of the size) and **NVFP4** (4-bit, smallest and fastest). This repo holds copy-paste vLLM quickstarts, an [AGENTS.md](AGENTS.md) your AI agent can follow to run it, one script per target in [recipes/](recipes/), and the measured data. The weights live on Hugging Face.
 
@@ -59,7 +59,7 @@ Collection: [AEON-7 / Qwen4](https://huggingface.co/collections/AEON-7/qwen4-6b1
 
 **Run it with an agent:** point your coding agent (or a small local model) at [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md) and it can detect your hardware, pick the measured config and launch it step by step. Repo: [github.com/AEON-7/AEON4-35B-A3B-LIBERATED](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED).
 
-Pick your setup. Every command below is copy-paste; it pins the image by digest, serves the weights from your Hugging Face cache by repo id and revision, keeps prefix caching on, sets `repetition_penalty` 1.0 and a 65,536-token context.
+Pick your setup. The recommended single-Spark recipe uses the 2026-12-15 v0.35.0 image, pinned by its dated tag. The earlier recipes A-H use the 2026-12-14 v0.33.0 image, pinned by digest. Every command below is copy-paste; it serves the weights from your Hugging Face cache by repo id and revision, keeps prefix caching on, sets `repetition_penalty` 1.0 and a 65,536-token context.
 
 | Your hardware | Build | Recipe | Measured |
 |---|---|---|---|
@@ -999,7 +999,7 @@ Each quickstart is also one script; it runs the same steps and stops on the firs
 | `recipes/bf16-gb10-lz3.sh` | BF16 | 1x DGX Spark / GB10, BF16, DFlash2 lz3, max 8 requests |
 | `recipes/stop.sh` | - | stop and remove the server |
 
-Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1` (arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121)). All recipes read it from one variable, `AEON4_IMAGE`.
+The scripts in `recipes/` are the earlier recipes A-H. They use the 2026-12-14 v0.33.0 image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-disk-qwen4-perf1-slim@sha256:f743480083e38451fa7e8c4601436142e65bc402bd5e5cd8f6481f8163b415b1` (arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121)), read from one variable, `AEON4_IMAGE`. The recommended single-Spark recipe and [AGENTS.md](AGENTS.md) use `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-15-v0.35.0-omni-dflash2-ngram-disk-qwen4-sm121-slim-attnin-lmfp8`, which `:latest` points to (sha256:b6fefb133ea6...).
 
 ## Quality
 
@@ -1032,7 +1032,25 @@ Image: `ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-14-v0.33.0-omni-dflash2-ngram-
 
 Measured 2026-12-14 on NVIDIA GB10 (DGX Spark class, 121 GiB unified memory), image pinned below, prefix caching on, `repetition_penalty` 1.0, `FLASHINFER_CUTLASS` NVFP4 MoE backend, util 0.60. Workload: 36 prompts across coding, math, reasoning, prose, extraction and chat, greedy, 256-token answers, thinking off. Single GB10 uses max-num-seqs 64; TP=2 uses 128 over a RoCE link.
 
-![Throughput vs concurrency: 543 tok/s on one Spark, 931 on two](assets/throughput.png)
+![Stock vLLM vs the recommended AEON stack on one DGX Spark: at a glance](assets/stock-vs-aeon-at-a-glance.png)
+
+![Concurrency ladder: stock vLLM vs the recommended AEON stack](assets/stock-vs-aeon-ladder.png)
+
+**Stock vLLM vs the recommended AEON stack, one DGX Spark, NVFP4, measured 2026-12-16 on gb10-01, util 0.80.** Stock is `vllm/vllm-openai:qwen4` with upstream disk offload. The AEON stack is the [recommended single-Spark recipe](#qs-spark-single-recommended).
+
+| Measured (gb10-01, 2026-12-16) | Stock vLLM | AEON stack | Ratio |
+|---|---|---|---|
+| Single-stream decode, geomean over 7 categories (tok/s) | 46.39 | 115.35 | 2.49x |
+| Aggregate, 1 / 4 / 8 / 16 / 32 / 64 concurrent requests (tok/s) | 45.7 / 121.7 / 181.0 / 259.3 / 356.4 / 495.1 | 92.9 / 162.7 / 256.9 / 350.2 / 489.1 / 581.6 | 2.03x / 1.34x / 1.42x / 1.35x / 1.37x / 1.17x |
+| Cold first token, 8k / 60k prompt (s, mean of 2) | 1.97 / 15.14 | 1.87 / 13.68 | lower is better |
+
+![Single-stream decode by category: stock vLLM vs the AEON stack](assets/stock-vs-aeon-per-category.png)
+
+![Cold time to first token: stock vLLM vs the AEON stack](assets/stock-vs-aeon-cold-ttft.png)
+
+Details: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). The tables and charts below this block are earlier measurements on the 2026-12-14 v0.33.0 image, kept for reference.
+
+![Throughput vs concurrency: 543 tok/s on one Spark, 931 on two (earlier measurement, 2026-12-14, v0.33.0 image, MTP-1)](assets/throughput.png)
 
 Aggregate output tok/s (all requests together). Single GB10 stops at 64 requests by design:
 
@@ -1049,7 +1067,7 @@ Aggregate output tok/s (all requests together). Single GB10 stops at 64 requests
 | Per-stream tok/s at 1 request | 43.1 | 55.7 | 63.4 | 53.8 | 69.7 |
 | Tokens per verify step (AL), 1 request | - | 1.83 | 2.33 | - | 1.83 |
 
-- **MTP-1 is the default.** Qwen4's built-in multi-token-prediction head, one draft token per step, accepts about 1.8 tokens per step and needs no extra download: +27% at 1 request and +12% at 64 on one GB10, +26% at 1 request on TP=2.
+- **MTP-1 was the default on the 2026-12-14 image.** The current recommended single-Spark setup is the [AEON stack](#qs-spark-single-recommended). Qwen4's built-in multi-token-prediction head, one draft token per step, accepts about 1.8 tokens per step and needs no extra download: +27% at 1 request and +12% at 64 on one GB10, +26% at 1 request on TP=2.
 - **Two GB10s.** TP=2 reaches 931 tok/s at 128 requests, +34% over one GB10 at 64, and 69.7 tok/s for a single stream.
 - **Longer draft blocks do not pay here.** Every extra checked token wakes more of the 256 experts and adds n-gram lookups. On the same node, MTP k=3 is 13% slower than k=1 at one request; k=2 ties k=1 on this ladder and loses at 16 fixed-length requests on a Spark (126 vs 172 tok/s).
 
@@ -1112,7 +1130,7 @@ Speculative decoding lets a cheap drafter guess ahead and the model check the gu
 | One GB10, NVFP4, aggregate tok/s | 1 request | 16 requests | 64 requests | AL at 1 request |
 |---|---|---|---|---|
 | No drafter | 42.6 | 244.5 | 486.7 | - |
-| **MTP-1** (built-in head, default) | 54.1 | 270.6 | 543.1 | 1.83 |
+| MTP-1 (built-in head, default on the 2026-12-14 image) | 54.1 | 270.6 | 543.1 | 1.83 |
 | DFlash2 lz3, incoai drafter | 59.2 | 227.3 | 437.2 | 2.33 |
 | DFlash2 lz3, community dari drafter | 61.7 | 233.5 | 444.0 | 2.35 |
 
