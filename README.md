@@ -63,7 +63,8 @@ Pick your setup. Every command below is copy-paste; it pins the image by digest,
 
 | Your hardware | Build | Recipe | Measured |
 |---|---|---|---|
-| 1x GB10 | NVFP4 | [1x DGX Spark / GB10, MTP-1 (recommended)](#qs-gb10-mtp1) | 54.1 tok/s at 1 request, 543.1 tok/s aggregate at 64 requests (measured, greedy 256-token answers) |
+| 1x GB10 | NVFP4 | [**Recommended: 1x DGX Spark, AEON stack**](#qs-spark-single-recommended) | 2.49x single-stream decode vs stock vLLM; 1.37x at 32 and 1.17x at 64 concurrent requests (gb10-01, 2026-12-16) |
+| 1x GB10 | NVFP4 | [1x DGX Spark / GB10, MTP-1 (earlier recipe)](#qs-gb10-mtp1) | 54.1 tok/s at 1 request, 543.1 tok/s aggregate at 64 requests (measured, greedy 256-token answers) |
 | 1x GB10 | NVFP4 | [1x DGX Spark / GB10, DFlash2 lz3 (single user / voice)](#qs-gb10-lz3) | 59.2 tok/s at 1 request; 437.2 tok/s at 64 requests (15-20% below MTP-1 from 4 requests up) |
 | 1x GB10 + ComfyUI | NVFP4 | [1x DGX Spark shared with ComfyUI, DFlash2 lz3 at util 0.35](#qs-spark-comfyui) | 57.5 tok/s at 1 request on natural prompts with a 39 GiB ComfyUI stack resident; about half speed on both sides while ComfyUI renders |
 | 2x GB10 | NVFP4 | [2x DGX Spark / GB10, tensor parallel (TP=2), MTP-1](#qs-tp2-mtp1) | 66.5 tok/s at 1 request (69.7 per stream), 930.6 tok/s aggregate at 128 requests |
@@ -75,9 +76,106 @@ Pick your setup. Every command below is copy-paste; it pins the image by digest,
 | RTX / x86 Blackwell (RTX PRO 6000, RTX 5090) | - | - | not supported by this image: it is arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121). Not measured. |
 | Hopper / other x86 GPUs | - | - | not supported by this image. Not measured. |
 
-### <a id="qs-gb10-mtp1"></a>A. 1x DGX Spark / GB10, MTP-1 (recommended)
+### <a id="qs-spark-single-recommended"></a>Recommended: 1x DGX Spark, AEON stack (vLLM 0.35.0, DFlash2 depth schedule, disk offload)
 
-Default for one GB10: best throughput from 2 to 64 requests. Measured: 54.1 tok/s at 1 request, 543.1 tok/s aggregate at 64 requests (measured, greedy 256-token answers).
+Default for one DGX Spark that serves this model. Measured on gb10-01 on 2026-12-16 against stock vLLM (`vllm/vllm-openai:qwen4` with upstream disk offload, `--trust-remote-code` and util 0.80), both at util 0.80, mixed prompts, 256-token greedy outputs:
+
+| Measured (gb10-01, 2026-12-16) | Stock vLLM | **AEON stack** | Ratio |
+|---|---|---|---|
+| Single-stream decode, geomean over 7 categories (tok/s) | 46.39 | **115.35** | **2.49x** |
+| Aggregate, 32 concurrent requests (tok/s) | 356.4 | **489.1** | **1.37x** |
+| Aggregate, 64 concurrent requests (tok/s) | 495.1 | **581.6** | **1.17x** |
+| Cold first token, 8k prompt (s, mean of 2) | 1.97 | **1.87** | lower is better |
+| Cold first token, 60k prompt (s, mean of 2) | 15.14 | **13.68** | lower is better |
+
+The AEON stack was faster at every concurrency from 1 to 64 and in every category. Stock keeps a larger KV cache at the same util: 3,199,391 tokens against 1,348,039. Charts and full tables: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). Multi-node (TP=2 / TP=4) results will be added once measured.
+
+What it changes against the earlier recipes below: the 2026-12-15 v0.35.0 image, upstream disk offload for the n-gram table (`AEON_PLE_FILE_DIR=` empty plus `--engram-config '{"disk_offload": true}'`), FP8 draft and target lm_heads, DFlash2 with 6 speculative tokens and the depth schedule `[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]]`, `--async-scheduling` and `--block-size 2304`. DFlash needs a block size divisible by 12; the default 1088 fails to start.
+
+1. **Set the variables.**
+
+```bash
+export AEON4_IMAGE="ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-15-v0.35.0-omni-dflash2-ngram-disk-qwen4-sm121-slim-attnin-lmfp8"
+export AEON4_REV="143463c67b3bdce6f350287525394b31481279a2"
+export DRAFT_REV="c5a9152602aa9af9165e518f1df3aa09688217fe"
+export MODEL_DIR="$HOME/aeon-models/AEON4-35B-A3B-LIBERATED-NVFP4"
+export DRAFT_DIR="$HOME/aeon-models/Qwen4-35B-A3B-DFlash2"
+export PORT=8000
+```
+
+2. **Check the hardware.**
+
+```bash
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; uname -m; free -g | awk '/Mem:/{print "mem_total_gib="$2" mem_avail_gib="$7}'; df -BG --output=avail "$HOME" | tail -1; docker --version
+```
+
+   Expect: GPU line contains `NVIDIA GB10`; next line `aarch64`; `mem_total_gib` about 119 and `mem_avail_gib` at least 105; free disk at least 90G; a Docker version line. If the second line is `x86_64` or the GPU is not GB10, stop: this image is arm64 (aarch64) only, built for NVIDIA GB10 / DGX Spark (sm_121).
+
+3. **Pull the image.** `:latest` points to this same image (sha256:b6fefb133ea6...).
+
+```bash
+docker pull "$AEON4_IMAGE"
+```
+
+   Expect: `Status: Downloaded newer image` or `Image is up to date`.
+
+4. **Download the model and the drafter** into local folders on the Spark's own NVMe disk, not a network mount.
+
+```bash
+python3 -m pip install -U "huggingface_hub[cli]"
+hf download AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4 --revision "$AEON4_REV" --local-dir "$MODEL_DIR"
+hf download incoai/Qwen4-35B-A3B-DFlash2 --revision "$DRAFT_REV" --local-dir "$DRAFT_DIR"
+ls "$MODEL_DIR"/config.json "$DRAFT_DIR"/config.json
+```
+
+   Expect: both downloads finish, and `ls` prints both `config.json` paths.
+
+5. **Start the server.**
+
+```bash
+docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-size 16g \
+  -p "$PORT":8000 \
+  -v "$MODEL_DIR":/model:ro \
+  -v "$DRAFT_DIR":/draft:ro \
+  -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
+  --entrypoint vllm "$AEON4_IMAGE" \
+  serve /model --served-model-name aeon4 --trust-remote-code \
+    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --max-num-seqs 64 --max-num-batched-tokens 16384 \
+    --enable-prefix-caching --moe-backend flashinfer_cutlass \
+    --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
+    --override-generation-config '{"repetition_penalty":1.0}' \
+    --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
+    --engram-config '{"disk_offload": true}' \
+    --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
+```
+
+   Expect: one 64-character container id.
+
+6. **Wait until healthy** (first start can take several minutes).
+
+```bash
+timeout 1800 bash -c 'until curl -sf "http://localhost:$PORT/health"; do sleep 10; done' && echo READY
+curl -s "http://localhost:$PORT/v1/models" | python3 -c 'import sys,json; print([m["id"] for m in json.load(sys.stdin)["data"]])'
+```
+
+   Expect: `READY`, then a list containing `aeon4`. On a timeout, run `docker logs --tail 80 aeon4`.
+
+7. **First chat request.** The first cold request can be slower while the disk-offloaded n-gram table warms up.
+
+```bash
+curl -s "http://localhost:$PORT/v1/chat/completions" -H "Content-Type: application/json" -d '{"model":"aeon4","messages":[{"role":"user","content":"Reply with exactly: AEON4 online"}],"max_tokens":16,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["choices"][0]["message"]["content"])'
+```
+
+   Expect: `AEON4 online`.
+
+Stop and clean up: `docker rm -f aeon4`. The model and drafter stay in `$MODEL_DIR` and `$DRAFT_DIR`.
+
+Agent bring-up and troubleshooting: [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
+
+### <a id="qs-gb10-mtp1"></a>A. 1x DGX Spark / GB10, MTP-1 (earlier recipe)
+
+Earlier recipe (v0.33.0 image, MTP-1). The recommended single-Spark recipe is [Recommended: 1x DGX Spark, AEON stack](#qs-spark-single-recommended). Best throughput from 2 to 64 requests among the earlier NVFP4 recipes. Measured: 54.1 tok/s at 1 request, 543.1 tok/s aggregate at 64 requests (measured, greedy 256-token answers).
 
 1. **Set the variables.**
 
@@ -885,7 +983,7 @@ Each quickstart is also one script; it runs the same steps and stops on the firs
 
 | Script | Build | Target |
 |---|---|---|
-| `recipes/gb10-mtp1.sh` | NVFP4 | 1x DGX Spark / GB10, MTP-1 (recommended) |
+| `recipes/gb10-mtp1.sh` | NVFP4 | 1x DGX Spark / GB10, MTP-1 (earlier recipe) |
 | `recipes/gb10-lz3.sh` | NVFP4 | 1x DGX Spark / GB10, DFlash2 lz3 (single user / voice) |
 | `recipes/spark-comfyui.sh` | NVFP4 | 1x DGX Spark shared with ComfyUI, DFlash2 lz3 at util 0.35 |
 | `recipes/tp2-mtp1.sh` | NVFP4 | 2x DGX Spark / GB10, tensor parallel (TP=2), MTP-1 |
