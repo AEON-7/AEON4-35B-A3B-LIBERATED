@@ -5,13 +5,14 @@ You are an agent. You have no background on this model. That is fine. Follow thi
 How to work:
 
 1. Run [Common checks](#common-checks) first.
-2. Use [Pick your setup](#pick-your-setup) to choose exactly one setup section.
-3. Do the steps in that section in order. Do not skip a step.
-4. Run one command block at a time.
-5. After each step, compare the output with **Expect**.
-6. If the output does not match **Expect**, go to [Troubleshooting](#troubleshooting) at the end. Find the matching row. Do what it says.
-7. Copy commands exactly. Do not add, remove or change flags.
-8. Never print, paste or save a Hugging Face token.
+2. Do the [Decision: dedicated (default) or shared hosting](#shared-or-dedicated) step.
+3. Use [Pick your setup](#pick-your-setup) to choose exactly one setup section.
+4. Do the steps in that section in order. Do not skip a step.
+5. Run one command block at a time.
+6. After each step, compare the output with **Expect**.
+7. If the output does not match **Expect**, go to [Troubleshooting](#troubleshooting) at the end. Find the matching row. Do what it says.
+8. Copy commands exactly. Do not add, remove or change flags.
+9. Never print, paste or save a Hugging Face token.
 
 Rules for the server:
 
@@ -66,6 +67,26 @@ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 ```
 
 Expect: a list of programs using the GPU. If ComfyUI or another big GPU program is listed, the Spark is shared. Use that in the next table.
+
+<a id="shared-or-dedicated"></a>
+## Decision: dedicated (default) or shared hosting
+
+Dedicated is the default. Before you pick a setup, decide whether the owner needs memory on this Spark for other apps.
+
+1. Ask the owner: "Does this Spark also need to run other apps, such as ComfyUI, image or video generation, or other models, and do you need memory left free for them?"
+2. Check what is using the GPU and how much memory is free:
+
+```bash
+nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
+free -g | awk '/Mem:/{print "mem_avail_gib="$7}'
+```
+
+3. Use [Setup SHARED](#shared) only if the owner says they need memory for other apps on the same Spark, or if the owner says the free memory is too low for them. Also offer it if ComfyUI or another big GPU program is listed and the owner wants to keep it running. Otherwise use [Setup DEDICATED](#dedicated) for one Spark with NVFP4.
+4. If the owner is considering shared, or you are about to choose shared, first tell the owner the tradeoffs. Say this:
+
+> "The default setup gives this model the whole Spark. If you need memory on this Spark for other apps, such as ComfyUI, image or video generation, or other models, I can use the shared hosting profile instead. The tradeoffs, measured on gb10-01 on 2026-12-16: the KV cache is about half as large (676,295 vs 1,348,039 tokens, room for about 10 full 64k-token requests instead of about 20). Single-stream speed is very slightly lower (113.3 vs 115.4 tok/s). At 32 concurrent requests it is about 11% lower (436 vs 489 tok/s), and the first token under that heavy load is slower (3.9 s vs 0.5 s). It runs at most 32 requests at once instead of 64. In return, it leaves about 49 GiB of memory free at idle and about 42 GiB under load, against about 17 GiB and 10 GiB for the default. Please keep the other apps well under about 30 GiB in total. Do you want the shared profile, or the default dedicated setup?"
+
+5. Wait for the owner's answer. Use shared only if the owner agrees. If the owner does not answer or prefers the default, use dedicated. Do not stop ComfyUI or any other program without the owner's OK.
 
 <a id="pick-your-setup"></a>
 ## Pick your setup
@@ -288,7 +309,7 @@ If you fixed a problem with the Troubleshooting section, also tell the user that
 
 Use this only if the user wants the other app (for example ComfyUI) to keep running on the same Spark. If the Spark can serve only this model, use [Setup DEDICATED](#dedicated). Do not stop ComfyUI or any other program without the user's OK.
 
-Tell the user before starting: this is the shared profile. Performance and capacity are lower than the dedicated profile, to leave room for the other apps. It leaves about 49 GiB of unified memory free at idle and at least 42 GiB under load, against about 17-18 GiB at idle and about 10-11 GiB under load for dedicated.
+Tell the user before starting, if you have not already told them in the [decision step](#shared-or-dedicated): this is the shared profile. Performance and capacity are lower than the dedicated profile, to leave room for the other apps. It leaves about 49 GiB of unified memory free at idle and at least 42 GiB under load, against about 17-18 GiB at idle and about 10-11 GiB under load for dedicated.
 
 | Measured (gb10-01, 2026-12-16) | Stock vLLM | Dedicated S7 (default) | **Shared** | Shared with 24 GiB co-tenant load |
 |---|---|---|---|---|
