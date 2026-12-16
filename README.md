@@ -67,12 +67,12 @@ Pick your setup. Every command below is copy-paste; it pins the image by digest,
 | 1x GB10 | NVFP4 | [1x DGX Spark / GB10, MTP-1 (earlier recipe)](#qs-gb10-mtp1) | 54.1 tok/s at 1 request, 543.1 tok/s aggregate at 64 requests (measured, greedy 256-token answers) |
 | 1x GB10 | NVFP4 | [1x DGX Spark / GB10, DFlash2 lz3 (single user / voice)](#qs-gb10-lz3) | 59.2 tok/s at 1 request; 437.2 tok/s at 64 requests (15-20% below MTP-1 from 4 requests up) |
 | 1x GB10 + ComfyUI | NVFP4 | [1x DGX Spark shared with ComfyUI, DFlash2 lz3 at util 0.35](#qs-spark-comfyui) | 57.5 tok/s at 1 request on natural prompts with a 39 GiB ComfyUI stack resident; about half speed on both sides while ComfyUI renders |
-| 2x GB10 | NVFP4 | [2x DGX Spark / GB10, tensor parallel (TP=2), MTP-1](#qs-tp2-mtp1) | 66.5 tok/s at 1 request (69.7 per stream), 930.6 tok/s aggregate at 128 requests |
+| 2x GB10 | NVFP4 | [2x DGX Spark / GB10, tensor parallel (TP=2), MTP-1](#qs-tp2-mtp1) | 66.5 tok/s at 1 request (69.7 per stream), 930.6 tok/s aggregate at 128 requests We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
 | 1x GB10 | FP8 | [1x DGX Spark / GB10, FP8, DFlash2 lz3](#qs-fp8-gb10-lz3) | 49.2 tok/s at 1 request, 147.6 tok/s at 16 requests (real mixed prompts) |
-| 2x GB10 | FP8 | [2x DGX Spark / GB10, FP8, TP=2, DFlash2 lz3](#qs-fp8-tp2-lz3) | 65.7 tok/s at 1 request; 212.8 tok/s at 16 requests without the drafter |
-| 2x GB10 | BF16 | [2x DGX Spark / GB10, BF16, TP=2, DFlash2 lz3 (recommended for BF16)](#qs-bf16-tp2-lz3) | 60.2 tok/s at 1 request; 206.3 tok/s at 16 requests without the drafter |
+| 2x GB10 | FP8 | [2x DGX Spark / GB10, FP8, TP=2, DFlash2 lz3](#qs-fp8-tp2-lz3) | 65.7 tok/s at 1 request; 212.8 tok/s at 16 requests without the drafter We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
+| 2x GB10 | BF16 | [2x DGX Spark / GB10, BF16, TP=2, DFlash2 lz3 (recommended for BF16)](#qs-bf16-tp2-lz3) | 60.2 tok/s at 1 request; 206.3 tok/s at 16 requests without the drafter We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
 | 1x GB10 | BF16 | [1x DGX Spark / GB10, BF16, DFlash2 lz3, max 8 requests](#qs-bf16-gb10-lz3) | 39.7 tok/s at 1 request; cap at 8 requests (KV pool about 147k tokens with the drafter loaded) |
-| 4x GB10, TP=4 | - | - | not measured yet |
+| 4x GB10, TP=4 | - | - | not measured yet We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
 | RTX / x86 Blackwell (RTX PRO 6000, RTX 5090) | - | - | not supported by this image: it is arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121). Not measured. |
 | Hopper / other x86 GPUs | - | - | not supported by this image. Not measured. |
 
@@ -88,7 +88,7 @@ Default for one DGX Spark that serves this model. Measured on gb10-01 on 2026-12
 | Cold first token, 8k prompt (s, mean of 2) | 1.97 | **1.87** | lower is better |
 | Cold first token, 60k prompt (s, mean of 2) | 15.14 | **13.68** | lower is better |
 
-The AEON stack was faster at every concurrency from 1 to 64 and in every category. Stock keeps a larger KV cache at the same util: 3,199,391 tokens against 1,348,039. Charts and full tables: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). Multi-node (TP=2 / TP=4) results will be added once measured.
+The AEON stack was faster at every concurrency from 1 to 64 and in every category. Stock keeps a larger KV cache at the same util: 3,199,391 tokens against 1,348,039. Charts and full tables: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). Multi-node (TP=2 / TP=4) results will be added once measured. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. The derived TP=2 and TP=4 configs are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
 
 What it changes against the earlier recipes below: the 2026-12-15 v0.35.0 image, upstream disk offload for the n-gram table (`AEON_PLE_FILE_DIR=` empty plus `--engram-config '{"disk_offload": true}'`), FP8 draft and target lm_heads, DFlash2 with 6 speculative tokens and the depth schedule `[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]]`, `--async-scheduling` and `--block-size 2304`. DFlash needs a block size divisible by 12; the default 1088 fails to start.
 
@@ -465,6 +465,8 @@ Stop and clean up: `docker rm -f aeon4`. The weights stay in the HF cache and th
 
 ### <a id="qs-tp2-mtp1"></a>D. 2x DGX Spark / GB10, tensor parallel (TP=2), MTP-1
 
+> **Disclaimer:** We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. The steps below are the earlier recipe, measured on the v0.33.0 image.
+
 Two GB10s on a RoCE link: highest throughput and fastest single stream. Measured: 66.5 tok/s at 1 request (69.7 per stream), 930.6 tok/s aggregate at 128 requests.
 
 1. **Set the variables.** Run on **both** nodes. On node 1 set `RANK=1` and `MY_IP` to its own RoCE IP.
@@ -668,6 +670,8 @@ Stop and clean up: `docker rm -f aeon4`. The weights stay in the HF cache and th
 
 ### <a id="qs-fp8-tp2-lz3"></a>F. 2x DGX Spark / GB10, FP8, TP=2, DFlash2 lz3
 
+> **Disclaimer:** We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. The steps below are the earlier recipe, measured on the v0.33.0 image.
+
 FP8 across two GB10s. Measured: 65.7 tok/s at 1 request; 212.8 tok/s at 16 requests without the drafter.
 
 1. **Set the variables.** Run on **both** nodes. On node 1 set `RANK=1` and `MY_IP` to its own RoCE IP.
@@ -774,6 +778,8 @@ EOF
 Stop and clean up (each node): `docker rm -f aeon4`. The weights stay in the HF cache and the table in `$PLE_DIR` for the next start.
 
 ### <a id="qs-bf16-tp2-lz3"></a>G. 2x DGX Spark / GB10, BF16, TP=2, DFlash2 lz3 (recommended for BF16)
+
+> **Disclaimer:** We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. The steps below are the earlier recipe, measured on the v0.33.0 image.
 
 BF16 reference weights; two GB10s. Measured: 60.2 tok/s at 1 request; 206.3 tok/s at 16 requests without the drafter.
 
@@ -1184,7 +1190,7 @@ Calibration: NVIDIA ModelOpt 0.49 on 1,280 sequences (1.997 M tokens) of general
 
 ## Not measured
 
-- **4x GB10, TP=4:** not measured yet
+- **4x GB10, TP=4:** not measured yet We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026.
 - **RTX / x86 Blackwell (RTX PRO 6000, RTX 5090):** not supported by this image: it is arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121). Not measured.
 - **Hopper / other x86 GPUs:** not supported by this image. Not measured.
 
