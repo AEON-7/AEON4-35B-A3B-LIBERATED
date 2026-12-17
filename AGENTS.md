@@ -17,7 +17,7 @@ How to work:
 Rules for the server:
 
 - Use only the image named in the setup section.
-- Keep `--max-model-len 65536`, `--enable-prefix-caching` and `repetition_penalty` 1.0.
+- Keep `--max-model-len 65536`, `--enable-prefix-caching`, `presence_penalty` 0.5 and `repetition_penalty` 1.0 (see [Sampling](#sampling)).
 - NVFP4 always uses `--moe-backend flashinfer_cutlass`.
 - Keep at least 8 GiB of memory available (`free -g`, column `available`) at all times.
 
@@ -28,6 +28,15 @@ Labels used below:
 - **Derived, not yet benchmarked on this image**: built from the measured single-Spark recipe by reasoning. Not run yet.
 
 <a id="common-checks"></a>
+## Sampling
+
+Recommended sampling for AEON4: temperature 0.6, top_p 0.95, top_k 20, min_p 0.0, presence_penalty 0.5, repetition_penalty 1.0. Every serve command in this file sets these defaults with `--override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'`.
+
+- `presence_penalty` 0.5 brakes repetition loops.
+- `repetition_penalty` stays 1.0. Values above 1 penalize structural tokens and break tool-call XML.
+
+A/B test on gb10-01, 2026-12-16 to 2026-12-17, S7 serve, presence_penalty 0.0 (A) against 0.5 (B), 174 Aeon-Bench text cases x 2 samples with the same seeds, thinking on: overall pass 236/348 (A) and 235/348 (B), paired difference -0.3 points, 95% interval -4.6 to +4.0 (derived, within noise); answers with a repeated 20-gram 8.6% (A) and 5.2% (B); answers that reached the thinking budget 59/348 (A) and 47/348 (B); tool calls parsed 108/108 in both arms. Prose scored lower with 0.5 (28/70 against 33/70).
+
 ## Common checks
 
 Run each command. On multi-node setups, run them on every node.
@@ -251,7 +260,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -373,7 +382,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -619,7 +628,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}' \
@@ -836,7 +845,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}' \
@@ -998,7 +1007,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -1155,7 +1164,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port "$PORT" $([ "$RANK" = 0 ] || echo --headless) --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -1330,7 +1339,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port "$PORT" $([ "$RANK" = 0 ] || echo --headless) --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -1481,7 +1490,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'

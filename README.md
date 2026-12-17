@@ -59,7 +59,7 @@ Collection: [AEON-7 / Qwen4](https://huggingface.co/collections/AEON-7/qwen4-6b1
 
 **Run it with an agent:** point your coding agent (or a small local model) at [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md) and it can detect your hardware, pick the measured config and launch it step by step. Repo: [github.com/AEON-7/AEON4-35B-A3B-LIBERATED](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED).
 
-Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned by its dated tag (`:latest` is the same image). Every command is copy-paste, keeps prefix caching on, sets `repetition_penalty` 1.0 and a 65,536-token context. Multi-node setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
+Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned by its dated tag (`:latest` is the same image). Every command is copy-paste, keeps prefix caching on, sets the [Sampling](#sampling) defaults (`presence_penalty` 0.5, `repetition_penalty` 1.0) and a 65,536-token context. Multi-node setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
 
 | Your hardware | Build | Setup | Status |
 |---|---|---|---|
@@ -142,7 +142,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -225,7 +225,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
@@ -495,11 +495,49 @@ It will follow instructions a standard model would decline. It has no internal s
 
 **This model is a tool with no opinions of its own. You supply the opinions. You supply the judgement. You supply the ethics. The outputs carry your fingerprints, not the model's.**
 
+## Sampling
+
+Recommended sampling for AEON4. Every serve command on this page and in AGENTS.md sets these as server defaults, so a request that does not send its own sampling values gets them:
+
+```
+temperature        0.6
+top_p              0.95
+top_k              20
+min_p              0.0
+presence_penalty   0.5
+repetition_penalty 1.0
+```
+
+Server flag: `--override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'`
+
+- `presence_penalty` 0.5 brakes repetition loops.
+- `repetition_penalty` stays 1.0. Values above 1 penalize structural tokens and break tool-call XML.
+- A request can still send its own sampling values; they override these defaults.
+
+A/B test, gb10-01, 2026-12-16 to 2026-12-17. Method: the S7 serve (2026-12-15 v0.35.0 lmfp8 image, util 0.80, max-num-seqs 64, fitted DFlash schedule, FP8 heads, upstream disk offload, flashinfer_cutlass MoE, prefix caching on, max-model-len 65536), served once with presence_penalty 0.0 (A) and once with 0.5 (B), all other sampling values as above. Accuracy: the 174 Aeon-Bench text cases (math, reasoning, coding, instruction, prose), 2 samples each, same per-request seeds in both arms, thinking on, thinking_token_budget 53248, max_tokens 61440. Prose tier-1 cases were scored on their required deterministic checks only, without a judge. Tool calls: 36 requests (single, multi-tool, nested JSON arguments, long arguments) x 3 samples, qwen4 tool parser.
+
+| Measured (gb10-01) | A: presence 0.0 | B: presence 0.5 |
+|---|---|---|
+| Pass, all 348 answers | 236/348 (67.8%) | 235/348 (67.5%) |
+| Coding | 47/72 | 45/72 |
+| Instruction | 41/68 | 42/68 |
+| Math | 61/68 | 61/68 |
+| Prose | 33/70 | 28/70 |
+| Reasoning | 54/70 | 59/70 |
+| Repeated 20-gram 6+ times (share of answers) | 8.6% | 5.2% |
+| Hit the 61,440-token cap | 1/348 | 0/348 |
+| Reached the 53,248-token thinking budget | 59/348 | 47/348 |
+| Median output tokens | 3,177 | 2,950 |
+| Tool calls parsed / arguments valid | 108/108 / 108/108 | 108/108 / 108/108 |
+| Aggregate tok/s, c1 / c8 / c32 | 95.3 / 280.0 / 544.4 | 99.3 / 270.3 / 524.6 |
+
+Paired difference B minus A over the 174 cases: -0.3 points, bootstrap 95% interval -4.6 to +4.0 points (derived), so overall accuracy is unchanged within noise. Loops and thinking-budget hits went down, and tool-call parsing stayed at 108/108. Prose scored lower with presence 0.5 (28/70 against 33/70).
+
 ## Notes
 
 - Greedy output from the same weights is not byte-identical between two fresh server starts, so compare by metrics, not by exact text.
 - Thinking mode and the chat template are Qwen4's own. The perf tables run with thinking off; turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
-- Sampling: `repetition_penalty` 1.0. Values above 1 penalize structural tokens and can break tool-call parsing.
+- Sampling: see [Sampling](#sampling). `presence_penalty` 0.5, `repetition_penalty` 1.0. Values above 1 penalize structural tokens and can break tool-call parsing.
 
 ## Credits
 

@@ -31,7 +31,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
-    --override-generation-config '{"repetition_penalty":1.0}' \
+    --override-generation-config '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}' \
     --host 0.0.0.0 --port 8000 --async-scheduling --block-size 2304 \
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
