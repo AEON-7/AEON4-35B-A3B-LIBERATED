@@ -2,6 +2,7 @@
 # AEON4 quick start: one DGX Spark, BF16 (not yet benchmarked on this image).
 # Safe to run again: while the deploy runs in the background, running this script again reports the
 # current stage and returns at once. Exit codes: 0 = ready and verified, 75 = still in progress,
+# 3 = stopped on purpose (docker stop aeon4; start it with docker start aeon4),
 # 1 = failed (the FAILED line gives the reason). Options: --wait (stay until done), --status (only report).
 # Read this script and compose/bf16-single.yaml before running them:
 #   https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/compose/quickstart-bf16-single.sh
@@ -23,6 +24,7 @@ STATE="$AEON4_DIR/state"
 LOG="$AEON4_DIR/deploy.log"
 LOCK="$AEON4_DIR/deploy.lock"
 RC_PROGRESS=75
+RC_STOPPED=3
 WORKER=0; WAIT=0; STATUS_ONLY=0
 for a in "$@"; do
   case "$a" in
@@ -36,7 +38,8 @@ done
 fail() { echo "AEON4 FAILED: $*"; exit 1; }
 set_state() { printf '%s\n' "$*" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"; }
 worker_running() { [ -e "$LOCK" ] || return 1; ! flock -n "$LOCK" true 2>/dev/null; }
-bytes_done() { du -sb "$AEON4_MODELS/$MODEL_SUBDIR" "$AEON4_MODELS/Qwen4-35B-A3B-DFlash2" 2>/dev/null | awk '{s+=$1} END {printf "%.2f GB", s/1e9}'; }
+bytes_done() {
+  [ -f "$AEON4_DIR/model-paths.env" ] && . "$AEON4_DIR/model-paths.env"; du -sb "$AEON4_MODELS/${AEON4_MODEL_SUBDIR:-$MODEL_SUBDIR}" "$AEON4_MODELS/${AEON4_DRAFT_SUBDIR:-Qwen4-35B-A3B-DFlash2}" 2>/dev/null | awk '{s+=$1} END {printf "%.2f GB", s/1e9}'; }
 cstate() { docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$1" 2>/dev/null || echo missing; }
 health() { docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' aeon4 2>/dev/null || echo missing; }
 
@@ -109,6 +112,16 @@ report() {
         fi
         echo "AEON4 READY"; sed -n '2,$p' "$STATE"; return 0
       fi
+      if [ "$rs" = exited ]; then
+        ex="$(docker inspect -f '{{.State.ExitCode}}' aeon4 2>/dev/null || echo unknown)"
+        oom="$(docker inspect -f '{{.State.OOMKilled}}' aeon4 2>/dev/null || echo unknown)"
+        if [ "$ex" = 0 ] && [ "$oom" != true ]; then
+          echo "AEON4 STOPPED: container aeon4 is stopped (exit code 0, not a crash). Start it again with: docker start aeon4"
+          echo "Then run this script again until it prints AEON4 READY. Nothing was started or changed."
+          return $RC_STOPPED
+        fi
+        echo "AEON4 FAILED: the server was ready, but container aeon4 stopped with exit code $ex$( [ "$oom" = true ] && echo ' (OOM killed)'). See: docker logs --tail 80 aeon4"; return 1
+      fi
       case "$hs:$rs" in
         starting:*|*:restarting)
           # docker start was used and the server is still loading: not a failure.
@@ -123,6 +136,11 @@ report() {
         running*) echo "AEON4 WORKER STARTED"; sed -n '2,$p' "$STATE"; return 0 ;;
         restarting*) echo "AEON4 IN PROGRESS: starting. The worker container is restarting. Run this script again in 1 minute."; return $RC_PROGRESS ;;
       esac
+      if [ "${st%% *}" = exited ] && [ "${st##* }" = 0 ] && [ "$(docker inspect -f '{{.State.OOMKilled}}' aeon4 2>/dev/null)" != true ]; then
+        echo "AEON4 STOPPED: container aeon4 is stopped (exit code 0, not a crash). Start it again with: docker start aeon4"
+        echo "Then run this script again until it prints AEON4 WORKER STARTED. Nothing was started or changed."
+        return $RC_STOPPED
+      fi
       echo "AEON4 FAILED: the worker container is '$st'. See: docker logs --tail 80 aeon4"; return 1 ;;
     none) echo "AEON4 NOT STARTED: no deploy has run in $AEON4_DIR."; return 1 ;;
     *) echo "AEON4 FAILED: the background deploy stopped during '$s' (shell closed, reboot or kill). Run this script again to resume."; return 1 ;;
@@ -142,7 +160,7 @@ if [ "$WORKER" = 0 ]; then
       if [ "$(cat "$AEON4_DIR/setup" 2>/dev/null)" = "$SETUP" ]; then
         report; rc=$?
         # 0 = ready, 75 = container still starting. Only a failure (1) falls through to a new deploy.
-        if [ $rc = 0 ] || [ $rc = $RC_PROGRESS ]; then exit $rc; fi
+        if [ $rc = 0 ] || [ $rc = $RC_PROGRESS ] || [ $rc = $RC_STOPPED ]; then exit $rc; fi
       fi ;;
   esac
 fi
@@ -196,10 +214,6 @@ ok = bool(need) and all(os.path.exists(os.path.join(d, f)) for f in need) and os
 sys.exit(0 if ok else 1)
 PY
 }
-if ! { complete "$AEON4_MODELS/$MODEL_SUBDIR" && complete "$AEON4_MODELS/Qwen4-35B-A3B-DFlash2"; }; then
-  disk="$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9)"
-  [ "${disk:-0}" -ge "$DISK_GB" ] || fail "need ${DISK_GB}G free disk under $HOME for the download; have ${disk:-0}G."
-fi
 fstype="$(df --output=fstype "$HOME" | tail -1 | tr -d ' ')"
 case "$fstype" in nfs|nfs4) fail "$HOME is on NFS ($fstype). The model must be on the local disk." ;; esac
 if [ -z "$running" ]; then
@@ -222,6 +236,125 @@ fetch() {
 fetch "$COMPOSE_FILE" compose.yaml
 fetch download.sh download.sh
 grep -q '^services:' "$AEON4_DIR/compose.yaml" || fail "the downloaded compose.yaml is not a Compose file"
+
+# ---------------- model folders ----------------
+# Never modify a model folder this quick start did not create.
+# Marker file .aeon4-quickstart-revision holds the pinned revision of a folder this quick start created.
+# A folder with Hugging Face download metadata for the pinned revision and root-owned files is a download
+# of the previous quick start version (it ran as root); it is adopted.
+# A complete folder whose metadata is the pinned revision is reused as it is, without writing into it.
+# Any other existing non-empty folder is left untouched, and <name>-<revision prefix> is used instead.
+MARK=.aeon4-quickstart-revision
+folder_state() {  # dir rev -> ours | reuse | adopt | absent | foreign
+  python3 - "$1" "$2" "$MARK" <<'PY'
+import json, os, sys
+d, rev, mark = sys.argv[1:4]
+if not os.path.isdir(d):
+    print("absent"); sys.exit(0)
+entries = os.listdir(d)
+if not entries:
+    print("absent"); sys.exit(0)
+mp = os.path.join(d, mark)
+if os.path.isfile(mp):
+    print("ours" if open(mp).read().strip() == rev else "foreign"); sys.exit(0)
+revs = set()
+meta = os.path.join(d, ".cache", "huggingface", "download")
+for root, _, files in os.walk(meta):
+    for f in files:
+        if f.endswith(".metadata"):
+            try:
+                revs.add(open(os.path.join(root, f)).readline().strip())
+            except OSError:
+                pass
+idx = os.path.join(d, "model.safetensors.index.json")
+try:
+    need = sorted(set(json.load(open(idx))["weight_map"].values())) if os.path.exists(idx) else (["model.safetensors"] if os.path.exists(os.path.join(d, "model.safetensors")) else [])
+except Exception:
+    need = []
+complete = bool(need) and all(os.path.exists(os.path.join(d, f)) for f in need) and os.path.exists(os.path.join(d, "config.json"))
+if revs == {rev}:
+    if complete:
+        print("reuse"); sys.exit(0)
+    root_owned = os.stat(d).st_uid == 0
+    for root, dirs, files in os.walk(d):
+        if root_owned: break
+        for n in dirs + files:
+            if os.lstat(os.path.join(root, n)).st_uid == 0:
+                root_owned = True; break
+    print("adopt" if root_owned else "foreign"); sys.exit(0)
+print("foreign")
+PY
+}
+# Sets CH_SUB and CH_WRITE for one model. Returns 1 if no safe folder exists.
+choose_folder() {  # name rev
+  local name="$1" rev="$2" c st
+  CH_SUB=""; CH_WRITE=1
+  for c in "$name" "$name-${rev:0:12}" "$name-${rev:0:12}-quickstart"; do
+    st="$(folder_state "$AEON4_MODELS/$c" "$rev")"
+    case "$st" in
+      absent|ours|adopt) CH_SUB="$c"; CH_WRITE=1; return 0 ;;
+      reuse) CH_SUB="$c"; CH_WRITE=0; return 0 ;;
+    esac
+  done
+  return 1
+}
+PATHS="$AEON4_DIR/model-paths.env"
+load_paths() {  # reuse the recorded choice if its folders are still usable
+  local k v
+  [ -f "$PATHS" ] || return 1
+  AEON4_MODEL_SUBDIR="$(sed -n 's/^AEON4_MODEL_SUBDIR=//p' "$PATHS")"
+  AEON4_DRAFT_SUBDIR="$(sed -n 's/^AEON4_DRAFT_SUBDIR=//p' "$PATHS")"
+  AEON4_MODEL_WRITE="$(sed -n 's/^AEON4_MODEL_WRITE=//p' "$PATHS")"
+  AEON4_DRAFT_WRITE="$(sed -n 's/^AEON4_DRAFT_WRITE=//p' "$PATHS")"
+  [ -n "$AEON4_MODEL_SUBDIR" ] && [ -n "$AEON4_DRAFT_SUBDIR" ] || return 1
+  for k in "$AEON4_MODEL_SUBDIR:$MODEL_REV" "$AEON4_DRAFT_SUBDIR:$DRAFT_REV"; do
+    v="$(folder_state "$AEON4_MODELS/${k%%:*}" "${k##*:}")"
+    case "$v" in absent|ours|adopt|reuse) ;; *) return 1 ;; esac
+  done
+  # A reused folder must stay read-only for us only while it is still complete and matching.
+  [ "$AEON4_MODEL_WRITE" = 0 ] && [ "$(folder_state "$AEON4_MODELS/$AEON4_MODEL_SUBDIR" "$MODEL_REV")" != reuse ] && return 1
+  [ "$AEON4_DRAFT_WRITE" = 0 ] && [ "$(folder_state "$AEON4_MODELS/$AEON4_DRAFT_SUBDIR" "$DRAFT_REV")" != reuse ] && return 1
+  return 0
+}
+MODEL_REV="$(sed -n 's/^ *MODEL_REV: *"\(.*\)"/\1/p' "$AEON4_DIR/compose.yaml" | head -1)"
+DRAFT_REV="$(sed -n 's/^ *DRAFT_REV: *"\(.*\)"/\1/p' "$AEON4_DIR/compose.yaml" | head -1)"
+[ -n "$MODEL_REV" ] && [ -n "$DRAFT_REV" ] || fail "could not read the pinned revisions from $AEON4_DIR/compose.yaml"
+if ! load_paths; then
+  choose_folder "$MODEL_SUBDIR" "$MODEL_REV" || fail "$AEON4_MODELS/$MODEL_SUBDIR and its revision folders hold other files. Nothing was changed. Ask the owner."
+  AEON4_MODEL_SUBDIR="$CH_SUB"; AEON4_MODEL_WRITE="$CH_WRITE"
+  choose_folder "Qwen4-35B-A3B-DFlash2" "$DRAFT_REV" || fail "$AEON4_MODELS/Qwen4-35B-A3B-DFlash2 and its revision folders hold other files. Nothing was changed. Ask the owner."
+  AEON4_DRAFT_SUBDIR="$CH_SUB"; AEON4_DRAFT_WRITE="$CH_WRITE"
+  {
+    echo "AEON4_MODEL_SUBDIR=$AEON4_MODEL_SUBDIR"
+    echo "AEON4_DRAFT_SUBDIR=$AEON4_DRAFT_SUBDIR"
+    echo "AEON4_MODEL_WRITE=$AEON4_MODEL_WRITE"
+    echo "AEON4_DRAFT_WRITE=$AEON4_DRAFT_WRITE"
+  } > "$PATHS"
+fi
+AEON4_UID="$(id -u)"; AEON4_GID="$(id -g)"
+export AEON4_MODEL_SUBDIR AEON4_DRAFT_SUBDIR AEON4_MODEL_WRITE AEON4_DRAFT_WRITE AEON4_UID AEON4_GID
+{
+  echo "AEON4_MODEL_SUBDIR=$AEON4_MODEL_SUBDIR"
+  echo "AEON4_DRAFT_SUBDIR=$AEON4_DRAFT_SUBDIR"
+  echo "AEON4_MODEL_WRITE=$AEON4_MODEL_WRITE"
+  echo "AEON4_DRAFT_WRITE=$AEON4_DRAFT_WRITE"
+  echo "AEON4_UID=$AEON4_UID"
+  echo "AEON4_GID=$AEON4_GID"
+} > "$AEON4_DIR/.env"
+echo "Model folder: $AEON4_MODELS/$AEON4_MODEL_SUBDIR$([ "$AEON4_MODEL_WRITE" = 0 ] && echo ' (existing complete copy of the pinned revision, reused unchanged)')"
+echo "Drafter folder: $AEON4_MODELS/$AEON4_DRAFT_SUBDIR$([ "$AEON4_DRAFT_WRITE" = 0 ] && echo ' (existing complete copy of the pinned revision, reused unchanged)')"
+if [ "$AEON4_MODEL_SUBDIR" != "$MODEL_SUBDIR" ]; then
+  echo "note: $AEON4_MODELS/$MODEL_SUBDIR already exists and was not created by this quick start. It is left unchanged."
+fi
+if [ "$AEON4_DRAFT_SUBDIR" != "Qwen4-35B-A3B-DFlash2" ]; then
+  echo "note: $AEON4_MODELS/Qwen4-35B-A3B-DFlash2 already exists and was not created by this quick start. It is left unchanged."
+fi
+if ! { complete "$AEON4_MODELS/$AEON4_MODEL_SUBDIR" && complete "$AEON4_MODELS/$AEON4_DRAFT_SUBDIR"; }; then
+  disk="$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9)"
+  [ "${disk:-0}" -ge "$DISK_GB" ] || fail "need ${DISK_GB}G free disk under $HOME for the download; have ${disk:-0}G."
+  memkb="$(awk '/MemAvailable/{print $2}' /proc/meminfo)"
+  [ "${memkb:-0}" -ge 12582912 ] || fail "need 12 GiB available memory for the download; have $(( ${memkb:-0} / 1048576 )) GiB. Ask the owner before stopping other programs."
+fi
 
 # ---------------- API key and bind ----------------
 if [ "$KIND" = single ]; then

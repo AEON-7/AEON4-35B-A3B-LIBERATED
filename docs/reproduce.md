@@ -31,4 +31,4 @@ curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main
 ```
 ```
 
-Expect: one line per prompt type with its median decode tok/s, then the geomean. Compare with the table above. The agent samples can vary a lot, because some agent answers are short.
+Expect: one line per prompt type with its median decode tok/s, then the geomean. Compare with the table above. The agent samples can vary a lot, because some agent answers are short. The speed check rejects a sample above 600 tok/s, or more than 3 times the rate from the first output chunk to the end of the stream, prints it as `rejected sample`, retries that prompt up to 2 more times, and leaves rejected samples out of the median.

@@ -43,13 +43,26 @@ You can read the script and the Compose file before running them: [compose/quick
 
 The command checks the machine, downloads the Compose file and the pinned model and drafter, and starts the deploy in the background, so it returns within seconds even if your shell kills long commands. It writes `~/aeon4-deploy/` (Compose file, `deploy.log`, state) and stores models in `~/aeon-models/`. The server listens on `127.0.0.1:8000` only. It never stops or removes other containers or files.
 
+**Model folders.** The command never changes a model or drafter folder that it did not create. It prints the folder it uses for each, for example `Model folder: /home/<user>/aeon-models/AEON4-35B-A3B-LIBERATED-NVFP4`.
+
+- Default folders: `~/aeon-models/AEON4-35B-A3B-LIBERATED-NVFP4` (FP8: `...-FP8`, BF16: `...-BF16`) and `~/aeon-models/Qwen4-35B-A3B-DFlash2`.
+- If a default folder does not exist or is empty, the command creates it and marks it with the file `.aeon4-quickstart-revision`, which holds the pinned revision.
+- If a default folder already holds a complete copy of the pinned revision (its Hugging Face download metadata names that revision), the command reuses it unchanged and downloads nothing for it. The printed line ends with `(existing complete copy of the pinned revision, reused unchanged)`.
+- If a default folder holds an unfinished download of the pinned revision made by the earlier version of this quick start (files owned by root, because that version downloaded as root), the command resumes it in place.
+- If a default folder holds anything else, for example a copy at another revision or your own unfinished download, the command leaves it unchanged and uses `~/aeon-models/<name>-<first 12 characters of the pinned revision>` instead, for example `~/aeon-models/AEON4-35B-A3B-LIBERATED-NVFP4-143463c67b3b`. It prints a note that the default folder was left unchanged. It asks no question. The choice is saved in `~/aeon4-deploy/model-paths.env` and reused on later runs.
+- Files the command downloads belong to the user who ran it, not to root.
+- Before a download, the command checks for 12 GiB of available memory. The download limits its own buffer memory (hf_xet download buffer limit 1 GB). Without that limit, the download process reached 7.8 GB and 9.6 GB of memory on a DGX Spark.
+
+On 2026-12-25 the default single-Spark setup (one Spark, NVFP4, dedicated) was deployed end to end with the published command above on a real DGX Spark. From the paste at 09:14:06 ET to `AEON4 READY` at 09:26:19 ET took about 12 minutes, including the full download of about 66 GB. The log check printed `attn_in=True`, the chat check and the tool-call check passed, the port was open on `127.0.0.1` only, a Hermes agent read a file with its own tool and answered correctly, and after `docker stop aeon4` and `docker start aeon4` the server was ready again in under 3 minutes. That run used the version published before the fixes in this file for existing model folders, the stopped status, file ownership and download memory; those fixes were tested in simulation only.
+
 **Run the same command again to check progress.** Rerunning never starts a second deploy. It prints one stage and returns at once:
 
 | Output line | Meaning | Exit code |
 |---|---|---|
 | `AEON4 IN PROGRESS: starting` / `pulling the image` / `downloading, <n> GB downloaded so far` / `loading the model` / `verifying the server` | Still working. `starting` also appears while the container starts again after `docker start aeon4`. Run it again in 1 to 5 minutes. | 75 |
 | `AEON4 READY` | Done: the server is healthy, the log has `attn_in=True`, and a test chat answered. Continue with step 4. | 0 |
-| `AEON4 FAILED: <reason>` | Stopped. The reason includes the fix. See [Troubleshooting](#troubleshooting). | 1 |
+| `AEON4 STOPPED: container aeon4 is stopped ...` | The server was ready before, and the container is now stopped with exit code 0, as after `docker stop aeon4`. This is not a crash. The line gives the start command, `docker start aeon4`. Nothing is started or changed. | 3 |
+| `AEON4 FAILED: <reason>` | Failed. The reason includes the fix. A container that stopped with a non-zero exit code, or was killed for running out of memory, is reported here. See [Troubleshooting](#troubleshooting). | 1 |
 
 The first start downloads about 66 GB for NVFP4, which can take a long time. After the download, loading takes a few minutes. Humans can add `--wait` to stay until it finishes. `--status` reports without starting anything.
 
@@ -139,7 +152,7 @@ curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main
 
 If the server uses an API key (LAN mode), pass it without printing it, for example `PORT=${PORT:-8000} AEON4_API_KEY=<the key> python3 /tmp/aeon4-speed-check.py`.
 
-Expect: one median decode tok/s per prompt type and a geomean near 115.35. Results vary a little between runs. Method and prompts: [docs/reproduce.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/docs/reproduce.md). Other setups have no published single-stream table; skip this for them. Two-Spark speeds are not published here.
+Expect: one median decode tok/s per prompt type and a geomean near 115.35. Results vary a little between runs. Each line also shows `rejected = <n>`. A sample is rejected when its decode rate is above 600 tok/s, or more than 3 times the rate measured from the first output chunk to the end of the stream, which happens when the stream delivers the output in a burst. A rejected sample is printed as `rejected sample: ...`, the same prompt is tried again up to 2 more times, and a rejected sample is never used in the median. If a prompt still has no valid sample, the line `WARNING: median is over <n> valid samples, not 3` follows. Method and prompts: [docs/reproduce.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/docs/reproduce.md). Other setups have no published single-stream table; skip this for them. Two-Spark speeds are not published here.
 
 <a id="sampling"></a>
 ## 6. Sampling
@@ -182,7 +195,7 @@ Expect: the harness answers `aeon4 check`. Then `docker logs --since 10m aeon4 2
 
 On multi-node setups, do these on every node.
 
-- Stop (keeps the container): `docker stop aeon4`
+- Stop (keeps the container): `docker stop aeon4`. After that, the quick start command prints `AEON4 STOPPED: container aeon4 is stopped (exit code 0, not a crash). Start it again with: docker start aeon4` and exits with code 3. It does not start a new deploy.
 - Start again: `docker start aeon4`, then rerun the setup's quick start command. While the container health is `starting`, it prints `AEON4 IN PROGRESS: starting` (exit 75) and does not start a new deploy. Rerun it until the server is healthy; it then checks `attn_in=True` and the test chat again and prints `AEON4 READY` (exit 0) or `AEON4 FAILED: <reason>` (exit 1).
 - Remove the container (models stay on disk): `docker rm -f aeon4`
 - Update: the image digest and model revisions are pinned. Do not change them unless the owner asks and gives the new digest or revision.
@@ -220,6 +233,7 @@ AEON4 deployment report
 | A container named `aeon4` exists that this quick start did not create | Ask the owner before stopping or removing it. |
 | Download failed | Check network access to huggingface.co. If the repo needs a login, ask the owner for a read token and pass it as `HF_TOKEN` in the environment. Never print it. Run the command again to resume. |
 | Background deploy stopped during a stage | Run the same command again; it resumes. |
+| `AEON4 STOPPED` | The server was stopped on purpose. Run `docker start aeon4`, then rerun the quick start command until it prints `AEON4 READY`. |
 | Server container stopped, or `CUDA out of memory` | `docker logs --tail 80 aeon4`. Ask the owner before stopping other GPU programs. Do not change serve flags without the owner's OK. |
 | `attn_in=True NOT FOUND` | The pinned image is not running. `docker image inspect` the digest above, then `cd ~/aeon4-deploy && docker compose pull` and rerun the command. |
 | Not healthy after a long time, multi-node | Check every node ran its command, head first, and `docker logs --tail 80 aeon4` on each node. Network checks: [docs/manual-deploy.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/docs/manual-deploy.md#multi-node-network-checks). |
