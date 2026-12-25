@@ -57,7 +57,19 @@ Collection: [AEON-7 / Qwen4](https://huggingface.co/collections/AEON-7/qwen4-6b1
 
 ## Quickstart
 
-**Run it with an agent:** point your coding agent (or a small local model) at [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md) and it can detect your hardware, pick the measured config and launch it step by step. Repo: [github.com/AEON-7/AEON4-35B-A3B-LIBERATED](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED).
+### One copy-paste deploy: 1x DGX Spark, NVFP4, dedicated (default)
+
+Paste this on the Spark:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-dedicated.sh -o ~/aeon4-quickstart.sh && bash ~/aeon4-quickstart.sh
+```
+
+You can read the script and the Compose file before running them: [compose/quickstart-dedicated.sh](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/compose/quickstart-dedicated.sh) and [compose/dedicated.yaml](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/compose/dedicated.yaml).
+
+The command checks the machine, downloads the Compose file, the model and the DFlash2 drafter at pinned revisions, and starts the server on `127.0.0.1:8000` in the background, so it returns within seconds. Run the same command again to see the current stage: `AEON4 IN PROGRESS: ...` (exit code 75), `AEON4 READY` (exit code 0, healthy, `attn_in=True` in the log, test chat answered) or `AEON4 FAILED: <reason>` (exit code 1). It is safe to run again and never stops or removes other containers or files. Add `--wait` to stay until it finishes. The other setups and the harness connection are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
+
+**Run it with an agent:** point your coding agent (or a small local model) at [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md) and it can bring the model up and connect the harness, starting from the one copy-paste deploy. Repo: [github.com/AEON-7/AEON4-35B-A3B-LIBERATED](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED).
 
 Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned by its dated tag (`:latest` is the same image). Every command is copy-paste, keeps prefix caching on, sets the [Sampling](#sampling) defaults (`presence_penalty` 0.5, `repetition_penalty` 1.0) and a 65,536-token context. Multi-node setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
 
@@ -65,12 +77,12 @@ Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned b
 |---|---|---|---|
 | 1x GB10 | NVFP4 | [**Recommended: 1x DGX Spark, AEON stack**](#qs-spark-single-recommended) | measured: 2.49x single-stream decode vs stock vLLM; 1.37x at 32 and 1.17x at 64 concurrent requests (gb10-01, 2026-12-16) |
 | 1x GB10 + ComfyUI or other apps | NVFP4 | [Shared: 1x DGX Spark that also runs ComfyUI or other apps](#qs-spark-shared) (optional; dedicated stays the default) | measured: leaves about 49 GiB free at idle vs about 17 GiB dedicated; KV about half; 32 requests max; 10.9% lower aggregate at 32 concurrent (gb10-01, 2026-12-16) |
-| 2x GB10 | NVFP4 | [AGENTS.md, Setup TP2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#tp2) | derived, not yet benchmarked on this image. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
-| 4x GB10, TP=4 | NVFP4 | [AGENTS.md, Setup TP4](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#tp4) | derived, not yet benchmarked on this image. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
-| 1x GB10 | FP8 | [FP8 card, QuickStart](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8#qs-fp8-single) or [AGENTS.md, Setup FP8-1](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#fp8-1) | not yet benchmarked for FP8 |
-| 2x GB10 | FP8 | [AGENTS.md, Setup FP8-2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#fp8-2) | not yet benchmarked for FP8. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
-| 1x GB10 | BF16 | [BF16 card, QuickStart](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16#qs-bf16-single) or [AGENTS.md, Setup BF16-1](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#bf16-1) | not yet benchmarked for BF16 |
-| 2x GB10 | BF16 | [AGENTS.md, Setup BF16-2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#bf16-2) | not yet benchmarked for BF16. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. |
+| 2x GB10 | NVFP4 | [AGENTS.md, Setup TP2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | derived, not yet benchmarked on this image |
+| 4x GB10, TP=4 | NVFP4 | [AGENTS.md, Setup TP4](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | derived, not yet benchmarked on this image |
+| 1x GB10 | FP8 | [FP8 card, QuickStart](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-FP8#qs-fp8-single) or [AGENTS.md, Setup FP8-1](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | not yet benchmarked for FP8 |
+| 2x GB10 | FP8 | [AGENTS.md, Setup FP8-2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | measured config, Dec 16-17 (gb10-03 + gb10-04; util 0.80, see the memory note in AGENTS.md) |
+| 1x GB10 | BF16 | [BF16 card, QuickStart](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-BF16#qs-bf16-single) or [AGENTS.md, Setup BF16-1](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | not yet benchmarked for BF16 |
+| 2x GB10 | BF16 | [AGENTS.md, Setup BF16-2](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups) | measured config, Dec 16-17 (gb10-03 + gb10-04; util 0.75) |
 | RTX / x86 Blackwell (RTX PRO 6000, RTX 5090) | - | - | not supported by this image: it is arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121). Not measured. |
 | Hopper / other x86 GPUs | - | - | not supported by this image. Not measured. |
 
@@ -86,7 +98,7 @@ Default for one DGX Spark that serves this model. Measured on gb10-01 on 2026-12
 | Cold first token, 8k prompt (s, mean of 2) | 1.97 | **1.87** | lower is better |
 | Cold first token, 60k prompt (s, mean of 2) | 15.14 | **13.68** | lower is better |
 
-The AEON stack was faster at every concurrency from 1 to 64 and in every category. Stock keeps a larger KV cache at the same util: 3,199,391 tokens against 1,348,039. Charts and full tables: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). Multi-node (TP=2 / TP=4) results will be added once measured. We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026. The derived TP=2 and TP=4 configs are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
+The AEON stack was faster at every concurrency from 1 to 64 and in every category. Stock keeps a larger KV cache at the same util: 3,199,391 tokens against 1,348,039. Charts and full tables: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e). FP8 and BF16 TP=2 were measured on this image on gb10-03 and gb10-04 on Dec 16-17, and AGENTS.md gives those measured configs. NVFP4 TP=2 and TP=4 are not yet benchmarked on this image. The TP=2 and TP=4 setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
 
 What it changes against the earlier recipes (see [Earlier results](#earlier-results-033-image-superseded)): the 2026-12-15 v0.35.0 image, upstream disk offload for the n-gram table (`AEON_PLE_FILE_DIR=` empty plus `--engram-config '{"disk_offload": true}'`), FP8 draft and target lm_heads, DFlash2 with 6 speculative tokens and the depth schedule `[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]]`, `--async-scheduling` and `--block-size 2304`. DFlash needs a block size divisible by 12; the default 1088 fails to start.
 
@@ -132,7 +144,7 @@ ls "$MODEL_DIR"/config.json "$DRAFT_DIR"/config.json
 
 ```bash
 docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-size 16g \
-  -p "$PORT":8000 \
+  -p "127.0.0.1:$PORT":8000 \
   -v "$MODEL_DIR":/model:ro \
   -v "$DRAFT_DIR":/draft:ro \
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
@@ -147,6 +159,8 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
 ```
+
+This publishes the port on `127.0.0.1` only, so only this Spark can reach it. LAN variant, only if the owner asks for LAN access: set a long random key with `export AEON4_API_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"`, replace `-p "127.0.0.1:$PORT":8000` with `-p "$PORT":8000`, and add `-e VLLM_API_KEY="$AEON4_API_KEY"` on the line before `--entrypoint`. Clients must then send `Authorization: Bearer <key>`.
 
    Expect: one 64-character container id.
 
@@ -215,7 +229,7 @@ Steps 1 to 4 and 6 to 7 are the same as the [dedicated QuickStart](#qs-spark-sin
 
 ```bash
 docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-size 16g \
-  -p "$PORT":8000 \
+  -p "127.0.0.1:$PORT":8000 \
   -v "$MODEL_DIR":/model:ro \
   -v "$DRAFT_DIR":/draft:ro \
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
@@ -230,6 +244,8 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
     --engram-config '{"disk_offload": true}' \
     --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
 ```
+
+This publishes the port on `127.0.0.1` only, so only this Spark can reach it. LAN variant, only if the owner asks for LAN access: set a long random key with `export AEON4_API_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"`, replace `-p "127.0.0.1:$PORT":8000` with `-p "$PORT":8000`, and add `-e VLLM_API_KEY="$AEON4_API_KEY"` on the line before `--entrypoint`. Clients must then send `Authorization: Bearer <key>`.
 
    Expect: one 64-character container id. Then check free memory: `free -g | awk '/Mem:/{print "mem_avail_gib="$7}'`. Expect about 49 GiB available with nothing else running (measured 48.9).
 
@@ -459,7 +475,9 @@ Calibration: NVIDIA ModelOpt 0.49 on 1,280 sequences (1.997 M tokens) of general
 
 ## Not measured
 
-- **4x GB10, TP=4:** not measured yet We have not validated the new TP=2 and TP=4 configs yet. We plan to validate them by December 17, 2026.
+- **2x GB10, TP=2, NVFP4:** derived, not yet benchmarked on this image.
+- **4x GB10, TP=4:** not measured yet. No TP=4 setup has been benchmarked on this image.
+- **1x GB10, FP8 and BF16:** not yet benchmarked on this image.
 - **RTX / x86 Blackwell (RTX PRO 6000, RTX 5090):** not supported by this image: it is arm64 (aarch64) only: built for NVIDIA GB10 / DGX Spark (sm_121). Not measured.
 - **Hopper / other x86 GPUs:** not supported by this image. Not measured.
 

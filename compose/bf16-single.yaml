@@ -1,0 +1,97 @@
+# AEON4-35B-A3B-LIBERATED-BF16, one DGX Spark (not yet benchmarked on this image).
+# Written by the AGENTS.md quick start. Do not change the serve flags.
+name: aeon4
+
+x-image: &aeon4-image "ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e"
+
+services:
+  download:
+    image: *aeon4-image
+    container_name: aeon4-download
+    entrypoint: ["/bin/bash", "/aeon4/download.sh"]
+    restart: "no"
+    environment:
+      MODEL_REPO: "AEON-7/AEON4-35B-A3B-LIBERATED-BF16"
+      MODEL_REV: "e9dc7e22609445aa979d63f691632e4f6b523807"
+      MODEL_SUBDIR: "AEON4-35B-A3B-LIBERATED-BF16"
+      DRAFT_REV: "c5a9152602aa9af9165e518f1df3aa09688217fe"
+      HF_TOKEN: "${HF_TOKEN:-}"
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models
+        target: /models
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./download.sh
+        target: /aeon4/download.sh
+        read_only: true
+
+  serve:
+    image: *aeon4-image
+    container_name: aeon4
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    gpus: all
+    ipc: host
+    shm_size: 16g
+    ports:
+      - "${AEON4_BIND:-127.0.0.1}:${AEON4_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models/AEON4-35B-A3B-LIBERATED-BF16
+        target: /model
+        read_only: true
+      - type: bind
+        source: ${HOME}/aeon-models/Qwen4-35B-A3B-DFlash2
+        target: /draft
+        read_only: true
+    environment:
+      AEON_DRAFT_LMHEAD_FP8: "1"
+      AEON_TARGET_LMHEAD_FP8: "1"
+      AEON_PLE_FILE_DIR: ""
+    env_file:
+      - path: ./serve.env
+        required: false
+    entrypoint: ["vllm"]
+    command:
+      - serve
+      - /model
+      - --served-model-name
+      - aeon4
+      - --trust-remote-code
+      - --gpu-memory-utilization
+      - "0.80"
+      - --max-model-len
+      - "65536"
+      - --max-num-seqs
+      - "64"
+      - --max-num-batched-tokens
+      - "16384"
+      - --enable-prefix-caching
+      - --reasoning-parser
+      - qwen4
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --override-generation-config
+      - '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --async-scheduling
+      - --block-size
+      - "2304"
+      - --engram-config
+      - '{"disk_offload": true}'
+      - --speculative-config
+      - '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 20m

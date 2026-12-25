@@ -1,0 +1,215 @@
+# AEON4-35B-A3B-LIBERATED-FP8, two DGX Sparks, TP=2 (measured config, Dec 16-17).
+# Written by the AGENTS.md quick start. Do not change the serve flags.
+name: aeon4
+
+x-image: &aeon4-image "ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e"
+
+services:
+  download:
+    image: *aeon4-image
+    container_name: aeon4-download
+    entrypoint: ["/bin/bash", "/aeon4/download.sh"]
+    restart: "no"
+    environment:
+      MODEL_REPO: "AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
+      MODEL_REV: "dc88bb18549be6eddc211f472af459125487eaa0"
+      MODEL_SUBDIR: "AEON4-35B-A3B-LIBERATED-FP8"
+      DRAFT_REV: "c5a9152602aa9af9165e518f1df3aa09688217fe"
+      HF_TOKEN: "${HF_TOKEN:-}"
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models
+        target: /models
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./download.sh
+        target: /aeon4/download.sh
+        read_only: true
+
+  serve-head:
+    profiles: ["head"]
+    image: *aeon4-image
+    container_name: aeon4
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    gpus: all
+    network_mode: host
+    ipc: host
+    shm_size: 16g
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    ulimits:
+      memlock: -1
+    cap_add:
+      - IPC_LOCK
+    environment:
+      NCCL_SOCKET_IFNAME: "=${AEON4_NET_IF:?set AEON4_NET_IF}"
+      GLOO_SOCKET_IFNAME: "${AEON4_NET_IF:?set AEON4_NET_IF}"
+      TP_SOCKET_IFNAME: "${AEON4_NET_IF:?set AEON4_NET_IF}"
+      NCCL_IB_HCA: "=${AEON4_IB_HCA:?set AEON4_IB_HCA}"
+      NCCL_IB_GID_INDEX: "3"
+      NCCL_IB_DISABLE: "0"
+      NCCL_IB_ROCE_VERSION_NUM: "2"
+      NCCL_IB_ADDR_FAMILY: "AF_INET"
+      VLLM_HOST_IP: "${AEON4_MY_IP:?set AEON4_MY_IP}"
+      AEON_DRAFT_LMHEAD_FP8: "1"
+      AEON_TARGET_LMHEAD_FP8: "0"
+      AEON_PLE_FILE_DIR: ""
+    env_file:
+      - path: ./serve.env
+        required: false
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models/AEON4-35B-A3B-LIBERATED-FP8
+        target: /model
+        read_only: true
+      - type: bind
+        source: ${HOME}/aeon-models/Qwen4-35B-A3B-DFlash2
+        target: /draft
+        read_only: true
+    entrypoint: ["vllm"]
+    command:
+      - serve
+      - /model
+      - --served-model-name
+      - aeon4
+      - --trust-remote-code
+      - --tensor-parallel-size
+      - "2"
+      - --nnodes
+      - "2"
+      - --node-rank
+      - "0"
+      - --master-addr
+      - '${AEON4_HEAD_IP:?set AEON4_HEAD_IP}'
+      - --master-port
+      - "29551"
+      - --distributed-executor-backend
+      - mp
+      - --gpu-memory-utilization
+      - "0.80"
+      - --max-model-len
+      - "65536"
+      - --max-num-seqs
+      - "64"
+      - --max-num-batched-tokens
+      - "16384"
+      - --enable-prefix-caching
+      - --reasoning-parser
+      - qwen4
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --override-generation-config
+      - '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'
+      - --host
+      - "0.0.0.0"
+      - --port
+      - '${AEON4_PORT:-8000}'
+      - --async-scheduling
+      - --block-size
+      - "2304"
+      - --engram-config
+      - '{"disk_offload": true}'
+      - --speculative-config
+      - '{"method":"dflash","model":"/draft","num_speculative_tokens":4,"num_speculative_tokens_per_batch_size":[[1,1,2],[2,3,4],[4,64,3]],"quantization":"fp8"}'
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${AEON4_PORT:-8000}/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 20m
+
+  serve-worker:
+    profiles: ["worker"]
+    image: *aeon4-image
+    container_name: aeon4
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    gpus: all
+    network_mode: host
+    ipc: host
+    shm_size: 16g
+    devices:
+      - /dev/infiniband:/dev/infiniband
+    ulimits:
+      memlock: -1
+    cap_add:
+      - IPC_LOCK
+    environment:
+      NCCL_SOCKET_IFNAME: "=${AEON4_NET_IF:?set AEON4_NET_IF}"
+      GLOO_SOCKET_IFNAME: "${AEON4_NET_IF:?set AEON4_NET_IF}"
+      TP_SOCKET_IFNAME: "${AEON4_NET_IF:?set AEON4_NET_IF}"
+      NCCL_IB_HCA: "=${AEON4_IB_HCA:?set AEON4_IB_HCA}"
+      NCCL_IB_GID_INDEX: "3"
+      NCCL_IB_DISABLE: "0"
+      NCCL_IB_ROCE_VERSION_NUM: "2"
+      NCCL_IB_ADDR_FAMILY: "AF_INET"
+      VLLM_HOST_IP: "${AEON4_MY_IP:?set AEON4_MY_IP}"
+      AEON_DRAFT_LMHEAD_FP8: "1"
+      AEON_TARGET_LMHEAD_FP8: "0"
+      AEON_PLE_FILE_DIR: ""
+    env_file:
+      - path: ./serve.env
+        required: false
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models/AEON4-35B-A3B-LIBERATED-FP8
+        target: /model
+        read_only: true
+      - type: bind
+        source: ${HOME}/aeon-models/Qwen4-35B-A3B-DFlash2
+        target: /draft
+        read_only: true
+    entrypoint: ["vllm"]
+    command:
+      - serve
+      - /model
+      - --served-model-name
+      - aeon4
+      - --trust-remote-code
+      - --tensor-parallel-size
+      - "2"
+      - --nnodes
+      - "2"
+      - --node-rank
+      - "1"
+      - --master-addr
+      - '${AEON4_HEAD_IP:?set AEON4_HEAD_IP}'
+      - --master-port
+      - "29551"
+      - --distributed-executor-backend
+      - mp
+      - --gpu-memory-utilization
+      - "0.80"
+      - --max-model-len
+      - "65536"
+      - --max-num-seqs
+      - "64"
+      - --max-num-batched-tokens
+      - "16384"
+      - --enable-prefix-caching
+      - --reasoning-parser
+      - qwen4
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --override-generation-config
+      - '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'
+      - --host
+      - "0.0.0.0"
+      - --port
+      - '${AEON4_PORT:-8000}'
+      - --headless
+      - --async-scheduling
+      - --block-size
+      - "2304"
+      - --engram-config
+      - '{"disk_offload": true}'
+      - --speculative-config
+      - '{"method":"dflash","model":"/draft","num_speculative_tokens":4,"num_speculative_tokens_per_batch_size":[[1,1,2],[2,3,4],[4,64,3]],"quantization":"fp8"}'

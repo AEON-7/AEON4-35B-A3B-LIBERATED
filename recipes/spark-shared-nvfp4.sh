@@ -20,8 +20,9 @@ hf download AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4 --revision "$AEON4_REV" --local
 hf download incoai/Qwen4-35B-A3B-DFlash2 --revision "$DRAFT_REV" --local-dir "$DRAFT_DIR"
 ls "$MODEL_DIR"/config.json "$DRAFT_DIR"/config.json
 
+# This publishes the port on 127.0.0.1 only, so only this Spark can reach it. LAN variant, only if the owner asks for LAN access: set a long random key in AEON4_API_KEY, replace -p "127.0.0.1:$PORT":8000 with -p "$PORT":8000, and add -e VLLM_API_KEY="$AEON4_API_KEY" before --entrypoint. Clients must then send Authorization: Bearer <key>.
 docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-size 16g \
-  -p "$PORT":8000 \
+  -p "127.0.0.1:$PORT":8000 \
   -v "$MODEL_DIR":/model:ro \
   -v "$DRAFT_DIR":/draft:ro \
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
