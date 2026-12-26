@@ -11,7 +11,7 @@ if [ -e "$CFG" ]; then
   cp -p "$CFG" "$BAK"
   echo "Existing $CFG was backed up to $BAK and was NOT changed."
   echo "Add or change these keys under the top-level 'model:' key in $CFG:"
-  printf 'model:\n  default: aeon4\n  provider: custom\n  base_url: %s\n  api_key: %s\n  context_length: 65536\n' "$AEON4_BASE_URL" "$AEON4_API_KEY"
+  printf 'model:\n  default: aeon4\n  provider: custom\n  base_url: %s\n  api_key: %s\n  context_length: 262144\n' "$AEON4_BASE_URL" "$AEON4_API_KEY"
   exit 0
 fi
 cat > "$CFG" <<YAML
@@ -20,7 +20,7 @@ model:
   provider: custom
   base_url: $AEON4_BASE_URL
   api_key: $AEON4_API_KEY
-  context_length: 65536
+  context_length: 262144
 YAML
 echo "Wrote $CFG"
 )

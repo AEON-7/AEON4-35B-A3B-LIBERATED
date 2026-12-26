@@ -1,6 +1,6 @@
 # Reproduce the single-Spark speeds
 
-The single-stream speeds below were measured on one DGX Spark on 2026-12-16 with the Step 4 command (FP8 draft and target heads). Single-stream decode is the median of 3 greedy 512-token answers per category, one request at a time.
+The single-stream speeds below were measured on one DGX Spark on 2026-12-16 with the Step 4 command (FP8 draft and target heads). The published Spark speed table was measured at `--max-model-len 65536`. The DGX Spark default was later bumped to `262144` (256k) for agentic workloads, where 67.12 GiB of KV cache holds about 1.35M tokens, about 5.1x a full 256k context. The 2x AMD Radeon AI PRO R9700 ROCm default is `131072` (128k), the context used in the r9 benchmarks. Single-stream decode is the median of 3 greedy 512-token answers per category, one request at a time.
 
 | Prompt type | Stock vLLM (tok/s) | This setup (tok/s) | Speedup |
 |---|---|---|---|

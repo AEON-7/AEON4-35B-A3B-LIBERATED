@@ -28,7 +28,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.55 --max-model-len 65536 \
+    --gpu-memory-utilization 0.55 --max-model-len 262144 \
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \

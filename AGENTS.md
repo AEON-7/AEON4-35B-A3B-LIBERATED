@@ -102,7 +102,7 @@ Multi-node uses host networking, so the head API listens on all interfaces. Whet
 
 Shared profile: tell the owner first that performance and capacity are lower than dedicated, to leave memory free for the other apps.
 
-Every setup uses image `ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e`, `--max-model-len 65536`, prefix caching on, and `repetition_penalty` 1.0. Single Spark keeps the FP8 draft and target heads. The two-Spark FP8 and BF16 setups keep the FP8 draft head and the BF16 target head. NVFP4 uses `--moe-backend flashinfer_cutlass`, never `b12x`.
+Every DGX Spark setup uses image `ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e`, `--max-model-len 262144`, prefix caching on, and `repetition_penalty` 1.0. The 2x AMD Radeon AI PRO R9700 ROCm setup uses `--max-model-len 131072`. Single Spark keeps the FP8 draft and target heads. The two-Spark FP8 and BF16 setups keep the FP8 draft head and the BF16 target head. NVFP4 uses `--moe-backend flashinfer_cutlass`, never `b12x`.
 
 Manual `docker run` commands and the long step-by-step path for each setup: [docs/manual-deploy.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/docs/manual-deploy.md).
 
@@ -115,7 +115,7 @@ Run on the machine that serves the API (the head node on multi-node). Set `PORT`
 curl -s "http://localhost:${PORT:-8000}/v1/models" | python3 -c 'import sys,json; d=json.load(sys.stdin)["data"]; print([m["id"] for m in d]); print("max_model_len", [m.get("max_model_len") for m in d])'
 ```
 
-Expect: two lines, `['aeon4']` and `max_model_len [65536]`.
+Expect: two lines, `['aeon4']` and `max_model_len [262144]` on a DGX Spark, or `max_model_len [131072]` on the 2x AMD Radeon AI PRO R9700 ROCm setup.
 
 ```bash
 curl -s "http://localhost:${PORT:-8000}/v1/chat/completions" -H "Content-Type: application/json" -d '{"model":"aeon4","messages":[{"role":"user","content":"Reply with exactly: AEON4 online"}],"max_tokens":16,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["choices"][0]["message"]["content"])'
@@ -167,7 +167,7 @@ Server defaults, set by every setup: temperature 0.6, top_p 0.95, top_k 20, min_
 <a id="connect-harness"></a>
 ## 7. Connect your harness
 
-Connection details: base URL `http://localhost:8000/v1` on the same Spark (from another computer only if the owner asked for LAN access: `http://<LAN IP of the Spark>:8000/v1`), model `aeon4`, context 65536, OpenAI-compatible Chat Completions. API key: `sk-local` if the client needs one, unless the server has a key (LAN mode or multi-node); then use that key. If the harness runs in Docker, `localhost` inside it is not the Spark: use host networking for the harness.
+Connection details: base URL `http://localhost:8000/v1` on the same Spark (from another computer only if the owner asked for LAN access: `http://<LAN IP of the Spark>:8000/v1`), model `aeon4`, context 262144 on DGX Spark (131072 on the 2x AMD Radeon AI PRO R9700 ROCm setup), OpenAI-compatible Chat Completions. API key: `sk-local` if the client needs one, unless the server has a key (LAN mode or multi-node); then use that key. If the harness runs in Docker, `localhost` inside it is not the Spark: use host networking for the harness.
 
 Run on the machine where the harness runs, after `AEON4 READY`. Each script backs up an existing config. Set `AEON4_API_KEY=<key>` first if the server has a key, and `AEON4_BASE_URL=<url>` if the harness is on another computer.
 
@@ -216,7 +216,7 @@ AEON4 deployment report
 - Image: ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e
 - Nodes: <number>, container: aeon4
 - Base URL: http://localhost:<port>/v1   LAN URL (only if enabled): <url or "not enabled">   API key required: <yes | no>
-- Model name: aeon4, context length: 65536
+- Model name: aeon4, context length: 262144 on DGX Spark, or 131072 on the 2x AMD Radeon AI PRO R9700 ROCm setup
 - Quick start final line: <AEON4 READY | other>
 - /v1/models: <ok | failed>   Chat check: <ok | failed>   Tool-call check: <ok | failed>   attn_in=True: <yes | no>
 - Speed check (dedicated only): geomean <value> tok/s (measured reference 115.35)

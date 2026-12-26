@@ -48,7 +48,7 @@ How to work:
 Rules for the server:
 
 - Use only the image named in the setup section.
-- Keep `--max-model-len 65536`, `--enable-prefix-caching`, `presence_penalty` 0.5 and `repetition_penalty` 1.0 (see [Sampling](#sampling)).
+- Keep `--max-model-len 262144` on DGX Spark, or `--max-model-len 131072` on the 2x AMD Radeon AI PRO R9700 ROCm setup, plus `--enable-prefix-caching`, `presence_penalty` 0.5 and `repetition_penalty` 1.0 (see [Sampling](#sampling)).
 - NVFP4 always uses `--moe-backend flashinfer_cutlass`.
 - Keep at least 8 GiB of memory available (`free -g`, column `available`) at all times.
 
@@ -369,7 +369,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -472,7 +472,7 @@ Tell the user before starting, if you have not already told them in the [decisio
 - **Room for other apps:** the shared profile left about 49 GiB free at idle and at least 42 GiB during the benchmark, against about 17-18 GiB at idle and about 10-11 GiB under load for dedicated. With a 24 GiB co-tenant load, at least 18.2 GiB stayed free. With a 32 GiB co-tenant load, the lowest free memory was 10.7 GiB, and the co-tenant process gave back 2 GiB to stay above its own 12 GiB floor, so leave the other apps well under about 30 GiB in total.
 - **First cold request with a co-tenant:** with the 24 GiB co-tenant, the first cold 8k request took 5.30 s (repeat run 5.12 s); the second cold 8k run took 1.67 s. Without a co-tenant it was 1.64 s.
 - **Lower util, more room:** util 0.45 with 32 seqs was also measured. It left 61.1 GiB free at idle and at least 54.4 GiB under load, with 433,265 KV tokens (6.6x full 65,536-token requests). Single-stream decode was 113.48 tok/s, and the ladder gave 96.7 / 172.5 / 256.3 / 338.8 / 357.4 tok/s at 1 / 4 / 8 / 16 / 32 concurrent requests, with median first token 10.16 s at 32.
-- **64k context:** max-model-len stays 65,536. One full 65,536-token request fits with margin (KV holds 10.3x that).
+- **256k context:** the DGX Spark default is now `--max-model-len 262144`. The shared-profile KV cache measured above, 676,295 tokens, holds about 2.6 full 262,144-token requests. The published speed numbers were measured at `--max-model-len 65536`.
 - **DFlash schedule:** unchanged from dedicated. Its last entry covers 25 to 64 requests in flight; with max-num-seqs 32 only the part up to 32 can be reached, and the rest has no effect.
 
 Measured on one DGX Spark (DGX Spark, GB10) on 2026-12-16, about 4:40 to 5:45 PM ET. Method: the same harness, per-category prompts and concurrency ladder as the dedicated S7 measurement. Single-stream decode is the median of 3 greedy 512-token answers per category, over 7 categories (agent, code, math, prose, reasoning, chat, extraction). The ladder uses mixed-category prompts with 256-token greedy answers at 1 to 32 concurrent requests (64 for dedicated and stock). Cold first token is measured on about 8k and 60k token prompts after the n-gram table is evicted from the page cache, 2 runs each. Free unified memory is MemAvailable from /proc/meminfo, sampled every second. Stock and dedicated S7 columns are the earlier runs of the same day on one DGX Spark (about 8 to 11 AM ET). Memory for those runs is from the run logs: MemAvailable at ready (idle) and the lowest value during the benchmark. The co-tenant column is the shared profile with a separate process holding 24 GiB of touched memory, standing in for another app. 0 errors in every cell. All runs are lossless: same weights, same flags apart from util and max-num-seqs.
@@ -509,7 +509,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.55 --max-model-len 65536 \
+    --gpu-memory-utilization 0.55 --max-model-len 262144 \
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -646,7 +646,7 @@ Expect: files such as `uverbs0`. If the folder is missing, stop and tell the use
 
 Why each derived value:
 
-- **Image, env and flags:** the same as the measured single-Spark recipe: the 2026-12-15 v0.35.0 image, `AEON_DRAFT_LMHEAD_FP8=1`, `AEON_TARGET_LMHEAD_FP8=1`, `AEON_PLE_FILE_DIR=` empty, `--engram-config '{"disk_offload": true}'`, `--async-scheduling`, prefix caching on, `flashinfer_cutlass`, the qwen4 parsers, `repetition_penalty` 1.0 and `--max-model-len 65536`.
+- **Image, env and flags:** the same as the measured single-Spark recipe: the 2026-12-15 v0.35.0 image, `AEON_DRAFT_LMHEAD_FP8=1`, `AEON_TARGET_LMHEAD_FP8=1`, `AEON_PLE_FILE_DIR=` empty, `--engram-config '{"disk_offload": true}'`, `--async-scheduling`, prefix caching on, `flashinfer_cutlass`, the qwen4 parsers, `repetition_penalty` 1.0 and `--max-model-len 262144`.
 - **`--block-size 2304`:** DFlash needs a block size divisible by 12. This does not depend on TP.
 - **`--tensor-parallel-size 2 --nnodes 2`:** one rank per Spark. The launch uses `--distributed-executor-backend mp`, the native multi-node executor the earlier AEON4 TP=2 docs use. `--master-addr` is the head node's RoCE IP, port 29551, as in those docs.
 - **NCCL over RoCE:** `--env-file` loads AEON's `tp-roce.env` (RoCE devices, GID index 3, merged NICs, `NCCL_DEBUG=INFO`, heartbeat timeout 1800 s). `--network host`, `--device /dev/infiniband`, `--ulimit memlock=-1` and `--cap-add IPC_LOCK` let the container use RDMA.
@@ -818,7 +818,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
   serve /model --served-model-name aeon4 --trust-remote-code \
     --tensor-parallel-size 2 --nnodes 2 --node-rank "$RANK" \
     --master-addr "$HEAD_IP" --master-port 29551 --distributed-executor-backend mp \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -925,7 +925,7 @@ Then continue with [Functional checks](#functional-checks), [Connect your harnes
 
 Why each derived value:
 
-- **Image, env and flags:** the same as the measured single-Spark recipe: the 2026-12-15 v0.35.0 image, `AEON_DRAFT_LMHEAD_FP8=1`, `AEON_TARGET_LMHEAD_FP8=1`, `AEON_PLE_FILE_DIR=` empty, `--engram-config '{"disk_offload": true}'`, `--async-scheduling`, prefix caching on, `flashinfer_cutlass`, the qwen4 parsers, `repetition_penalty` 1.0 and `--max-model-len 65536`.
+- **Image, env and flags:** the same as the measured single-Spark recipe: the 2026-12-15 v0.35.0 image, `AEON_DRAFT_LMHEAD_FP8=1`, `AEON_TARGET_LMHEAD_FP8=1`, `AEON_PLE_FILE_DIR=` empty, `--engram-config '{"disk_offload": true}'`, `--async-scheduling`, prefix caching on, `flashinfer_cutlass`, the qwen4 parsers, `repetition_penalty` 1.0 and `--max-model-len 262144`.
 - **`--block-size 2304`:** DFlash needs a block size divisible by 12. This does not depend on TP.
 - **`--tensor-parallel-size 4 --nnodes 4`:** one rank per Spark. The launch uses `--distributed-executor-backend mp`, the native multi-node executor the earlier AEON4 TP=2 docs use. `--master-addr` is the head node's RoCE IP, port 29551, as in those docs.
 - **NCCL over RoCE:** `--env-file` loads AEON's `tp-roce.env` (RoCE devices, GID index 3, merged NICs, `NCCL_DEBUG=INFO`, heartbeat timeout 1800 s). `--network host`, `--device /dev/infiniband`, `--ulimit memlock=-1` and `--cap-add IPC_LOCK` let the container use RDMA.
@@ -1097,7 +1097,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
   serve /model --served-model-name aeon4 --trust-remote-code \
     --tensor-parallel-size 4 --nnodes 4 --node-rank "$RANK" \
     --master-addr "$HEAD_IP" --master-port 29551 --distributed-executor-backend mp \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -1303,7 +1303,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -1524,7 +1524,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
   serve /model --served-model-name aeon4 --trust-remote-code \
     --tensor-parallel-size 2 --nnodes 2 --node-rank "$RANK" \
     --master-addr "$HEAD_IP" --master-port 29551 --distributed-executor-backend mp \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -1762,7 +1762,7 @@ docker run -d --name aeon4 --restart unless-stopped --network host --ipc host --
   serve /model --served-model-name aeon4 --trust-remote-code \
     --tensor-parallel-size 2 --nnodes 2 --node-rank "$RANK" \
     --master-addr "$HEAD_IP" --master-port 29551 --distributed-executor-backend mp \
-    --gpu-memory-utilization 0.75 --max-model-len 65536 \
+    --gpu-memory-utilization 0.75 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -1959,7 +1959,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -2078,7 +2078,7 @@ docker run -d --name aeon4 --restart unless-stopped \
   --entrypoint vllm ghcr.io/aeon-7/aeon-vllm-ultimate-rocm@sha256:5ee533352f49a506a7b772baa864d4daa237a2ece2cf9072d4937310a124e43b \
   serve /model --served-model-name aeon4 --trust-remote-code \
     --host 0.0.0.0 --port 8000 --tensor-parallel-size 2 \
-    --max-model-len 65536 --max-num-seqs 32 --gpu-memory-utilization 0.85 \
+    --max-model-len 131072 --max-num-seqs 32 --gpu-memory-utilization 0.85 \
     --enable-prefix-caching --disable-custom-all-reduce \
     --engram-config '{"cpu_offload":true,"disk_offload":false}' \
     --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4 \
@@ -2088,7 +2088,7 @@ docker run -d --name aeon4 --restart unless-stopped \
 
 The default uses 7 speculative tokens, which was fastest for one stream. For heavy concurrency (about 12 or more requests at once), use 3 speculative tokens instead and add a compilation limit: replace `"num_speculative_tokens":7` with `"num_speculative_tokens":3` and add `--compilation-config '{"max_cudagraph_capture_size":128}'`.
 
-The benchmark launches of this recipe used `--max-model-len 131072`. This file keeps `--max-model-len 65536`, the context used by every recipe here.
+The benchmark launches of this recipe used `--max-model-len 131072`, and this file now uses that tested `--max-model-len 131072`. DGX Spark recipes use `--max-model-len 262144`.
 
 ### Step 4. Wait until the server is healthy
 
@@ -2109,7 +2109,7 @@ Do these after the setup's own steps, on the machine that runs the server (the h
 curl -s "http://localhost:$PORT/v1/models" | python3 -c 'import sys,json; d=json.load(sys.stdin)["data"]; print([m["id"] for m in d]); print("max_model_len", [m.get("max_model_len") for m in d])'
 ```
 
-Expect: two lines, `['aeon4']` and `max_model_len [65536]`.
+Expect: two lines, `['aeon4']` and `max_model_len [262144]` on a DGX Spark, or `max_model_len [131072]` on the 2x AMD Radeon AI PRO R9700 ROCm setup.
 
 2. A chat request:
 
@@ -2140,7 +2140,7 @@ Connection details for every client:
 | Base URL, client on another computer on the LAN | `http://<LAN IPv4 address of the Spark>:8000/v1`. Find the address with `hostname -I`. Use this only if the owner asked for LAN access. |
 | Model name | `aeon4` |
 | API key | The server is started without `--api-key`, so it accepts any key. If a client requires a key, use `sk-local`. |
-| Context length | 65536 tokens (`--max-model-len 65536`) |
+| Context length | 262144 tokens on DGX Spark (`--max-model-len 262144`); 131072 tokens on the 2x AMD Radeon AI PRO R9700 ROCm setup (`--max-model-len 131072`) |
 | API | OpenAI-compatible Chat Completions (`/v1/chat/completions`) |
 | Sampling defaults | temperature 0.6, top_p 0.95, top_k 20, min_p 0.0, presence_penalty 0.5, repetition_penalty 1.0. A client can override them per request. Keep `repetition_penalty` 1.0. |
 | Tool calls | Parsed by `--tool-call-parser qwen4` and `--enable-auto-tool-choice`. |
@@ -2164,10 +2164,10 @@ model:
   provider: custom
   base_url: http://localhost:8000/v1
   api_key: sk-local
-  context_length: 65536
+  context_length: 262144
 ```
 
-Hermes needs a context of at least 64,000 tokens. Keep `context_length: 65536`.
+Hermes needs a context of at least 64,000 tokens. Keep `context_length: 262144` on DGX Spark. On the 2x AMD Radeon AI PRO R9700 ROCm setup, use `context_length: 131072`.
 
 ### OpenCode
 
@@ -2192,7 +2192,7 @@ Put it at `~/.config/opencode/opencode.json`, or at `./opencode.json` in the pro
 
 ### OpenClaw
 
-Used by us: our benchmark harness wrote this provider block for OpenClaw. `contextWindow` is the server's 65536.
+Used by us: our benchmark harness wrote this provider block for OpenClaw. `contextWindow` is the server's 262144 on DGX Spark, or 131072 on the 2x AMD Radeon AI PRO R9700 ROCm setup.
 
 ```json
 {
@@ -2202,7 +2202,7 @@ Used by us: our benchmark harness wrote this provider block for OpenClaw. `conte
         "baseUrl": "http://localhost:8000/v1",
         "apiKey": "sk-local",
         "api": "openai-completions",
-        "models": [{"id": "aeon4", "name": "aeon4", "contextWindow": 65536, "maxTokens": 16384}]
+        "models": [{"id": "aeon4", "name": "aeon4", "contextWindow": 262144, "maxTokens": 16384}]
       }
     }
   },
@@ -2303,7 +2303,7 @@ AEON4 deployment report
 - Image: ghcr.io/aeon-7/aeon-vllm-ultimate@sha256:b6fefb133ea668ced7fdd276c5950cb0da07722870d95e53a2941d1540a9b95e (digest check: <ok | failed>)
 - Nodes: <number>, container name: aeon4, restart policy: unless-stopped
 - Base URL: http://localhost:<port>/v1   LAN URL (only if the owner asked for LAN access): <url or "not enabled">
-- Model name: aeon4, context length: 65536
+- Model name: aeon4, context length: 262144 on DGX Spark, or 131072 on the 2x AMD Radeon AI PRO R9700 ROCm setup
 - /v1/models: <ok | failed>
 - Chat check: <ok | failed>
 - Tool-call check: <ok | failed>

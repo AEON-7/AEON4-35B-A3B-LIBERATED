@@ -17,7 +17,7 @@ if kind == "opencode":
     schema = {"$schema": "https://opencode.ai/config.json"}
 else:
     add = {"models": {"providers": {"aeon4": {"baseUrl": base, "apiKey": key, "api": "openai-completions",
-            "models": [{"id": "aeon4", "name": "aeon4", "contextWindow": 65536, "maxTokens": 16384}]}}},
+            "models": [{"id": "aeon4", "name": "aeon4", "contextWindow": 262144, "maxTokens": 16384}]}}},
            "agents": {"defaults": {"model": {"primary": "aeon4/aeon4"}}}}
     schema = {}
 def merge(dst, src):

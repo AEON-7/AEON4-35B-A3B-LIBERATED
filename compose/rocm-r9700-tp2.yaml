@@ -95,7 +95,7 @@ services:
       - --tensor-parallel-size
       - "2"
       - --max-model-len
-      - "65536"
+      - "131072"
       - --max-num-seqs
       - "32"
       - --gpu-memory-utilization

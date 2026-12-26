@@ -98,7 +98,7 @@ services:
       - --gpu-memory-utilization
       - "0.75"
       - --max-model-len
-      - "65536"
+      - "262144"
       - --max-num-seqs
       - "64"
       - --max-num-batched-tokens
@@ -196,7 +196,7 @@ services:
       - --gpu-memory-utilization
       - "0.75"
       - --max-model-len
-      - "65536"
+      - "262144"
       - --max-num-seqs
       - "64"
       - --max-num-batched-tokens

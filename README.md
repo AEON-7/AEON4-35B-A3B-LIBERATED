@@ -132,7 +132,7 @@ The command checks the machine, downloads the Compose file, the model and the DF
 
 **Run it with an agent:** point your coding agent (or a small local model) at [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md) and it can bring the model up and connect the harness, starting from the one copy-paste deploy. Repo: [github.com/AEON-7/AEON4-35B-A3B-LIBERATED](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED).
 
-Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned by its dated tag (`:latest` is the same image). Every command is copy-paste, keeps prefix caching on, sets the [Sampling](#sampling) defaults (`presence_penalty` 0.5, `repetition_penalty` 1.0) and a 65,536-token context. Multi-node setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
+Pick your setup. Every current setup uses the 2026-12-15 v0.35.0 image, pinned by its dated tag (`:latest` is the same image). Every command is copy-paste, keeps prefix caching on, sets the [Sampling](#sampling) defaults (`presence_penalty` 0.5, `repetition_penalty` 1.0) and a 262,144-token context on DGX Spark (131,072 on the 2x AMD Radeon AI PRO R9700 ROCm setup). Multi-node setups are in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md).
 
 | Your hardware | Build | Setup | Status |
 |---|---|---|---|
@@ -211,7 +211,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.80 --max-model-len 65536 \
+    --gpu-memory-utilization 0.80 --max-model-len 262144 \
     --max-num-seqs 64 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -250,7 +250,7 @@ Agent bring-up and troubleshooting: [AGENTS.md](https://github.com/AEON-7/AEON4-
 
 > **Disclaimer: shared profile.** Use this only when the Spark also runs other apps, such as ComfyUI. Performance and capacity are lower than the dedicated profile, to leave room for the other apps. Compared with dedicated S7 on the same node, the KV cache is about half (676,295 vs 1,348,039 tokens), the server takes at most 32 requests at once instead of 64, and aggregate throughput at 32 concurrent requests was 10.9% lower (436.0 vs 489.1 tok/s). At 32 concurrent requests, requests waited for KV cache: median first token 3.91 s, against 0.54 s for dedicated. Single-stream decode was close to dedicated (113.28 vs 115.35 tok/s, 1.8% lower). The dedicated profile stays the default when the Spark serves only this model.
 
-The shared profile is the dedicated command with two changes: `--gpu-memory-utilization 0.55` instead of 0.80, and `--max-num-seqs 32` instead of 64. Everything else is the same, including `--max-model-len 65536`.
+The shared profile is the dedicated command with two changes: `--gpu-memory-utilization 0.55` instead of 0.80, and `--max-num-seqs 32` instead of 64. Everything else is the same, including `--max-model-len 262144`.
 
 | Measured (gb10-01, 2026-12-16) | Stock vLLM | Dedicated S7 (default) | **Shared** | Shared with 24 GiB co-tenant load |
 |---|---|---|---|---|
@@ -279,7 +279,7 @@ The shared profile is the dedicated command with two changes: `--gpu-memory-util
 - **Room for other apps:** the shared profile left about 49 GiB free at idle and at least 42 GiB during the benchmark, against about 17-18 GiB at idle and about 10-11 GiB under load for dedicated. With a 24 GiB co-tenant load, at least 18.2 GiB stayed free. With a 32 GiB co-tenant load, the lowest free memory was 10.7 GiB, and the co-tenant process gave back 2 GiB to stay above its own 12 GiB floor, so leave the other apps well under about 30 GiB in total.
 - **First cold request with a co-tenant:** with the 24 GiB co-tenant, the first cold 8k request took 5.30 s (repeat run 5.12 s); the second cold 8k run took 1.67 s. Without a co-tenant it was 1.64 s.
 - **Lower util, more room:** util 0.45 with 32 seqs was also measured. It left 61.1 GiB free at idle and at least 54.4 GiB under load, with 433,265 KV tokens (6.6x full 65,536-token requests). Single-stream decode was 113.48 tok/s, and the ladder gave 96.7 / 172.5 / 256.3 / 338.8 / 357.4 tok/s at 1 / 4 / 8 / 16 / 32 concurrent requests, with median first token 10.16 s at 32.
-- **64k context:** max-model-len stays 65,536. One full 65,536-token request fits with margin (KV holds 10.3x that).
+- **256k context:** the DGX Spark default is now `--max-model-len 262144`. The shared-profile KV cache measured above, 676,295 tokens, holds about 2.6 full 262,144-token requests. The published speed numbers were measured at `--max-model-len 65536`.
 - **DFlash schedule:** unchanged from dedicated. Its last entry covers 25 to 64 requests in flight; with max-num-seqs 32 only the part up to 32 can be reached, and the rest has no effect.
 
 Measured on gb10-01 (DGX Spark, GB10) on 2026-12-16, about 4:40 to 5:45 PM ET. Method: the same harness, per-category prompts and concurrency ladder as the dedicated S7 measurement. Single-stream decode is the median of 3 greedy 512-token answers per category, over 7 categories (agent, code, math, prose, reasoning, chat, extraction). The ladder uses mixed-category prompts with 256-token greedy answers at 1 to 32 concurrent requests (64 for dedicated and stock). Cold first token is measured on about 8k and 60k token prompts after the n-gram table is evicted from the page cache, 2 runs each. Free unified memory is MemAvailable from /proc/meminfo, sampled every second. Stock and dedicated S7 columns are the earlier runs of the same day on gb10-01 (about 8 to 11 AM ET). Memory for those runs is from the run logs: MemAvailable at ready (idle) and the lowest value during the benchmark. The co-tenant column is the shared profile with a separate process holding 24 GiB of touched memory, standing in for another app. 0 errors in every cell. All runs are lossless: same weights, same flags apart from util and max-num-seqs.
@@ -296,7 +296,7 @@ docker run -d --name aeon4 --restart unless-stopped --gpus all --ipc host --shm-
   -e AEON_DRAFT_LMHEAD_FP8=1 -e AEON_TARGET_LMHEAD_FP8=1 -e AEON_PLE_FILE_DIR= \
   --entrypoint vllm "$AEON4_IMAGE" \
   serve /model --served-model-name aeon4 --trust-remote-code \
-    --gpu-memory-utilization 0.55 --max-model-len 65536 \
+    --gpu-memory-utilization 0.55 --max-model-len 262144 \
     --max-num-seqs 32 --max-num-batched-tokens 16384 \
     --enable-prefix-caching --moe-backend flashinfer_cutlass \
     --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 \
@@ -357,6 +357,8 @@ The earlier recipes A-H also had one script each in `recipes/`. Those scripts ar
 - The two NVFP4 refusals are soft declines on prompts the BF16 and FP8 builds answered; 4-bit rounding moved two borderline cases back.
 
 ## Speed
+
+The published Spark speed table was measured at `--max-model-len 65536`. The DGX Spark default was later bumped to `262144` (256k) for agentic workloads, where 67.12 GiB of KV cache holds about 1.35M tokens, about 5.1x a full 256k context. The 2x AMD Radeon AI PRO R9700 ROCm default is `131072` (128k), the context used in the r9 benchmarks.
 
 Measured 2026-12-14 on NVIDIA GB10 (DGX Spark class, 121 GiB unified memory), on the 2026-12-14 v0.33.0 image, prefix caching on, `repetition_penalty` 1.0, `FLASHINFER_CUTLASS` NVFP4 MoE backend, util 0.60. Workload: 36 prompts across coding, math, reasoning, prose, extraction and chat, greedy, 256-token answers, thinking off. Single GB10 uses max-num-seqs 64; TP=2 uses 128 over a RoCE link.
 
