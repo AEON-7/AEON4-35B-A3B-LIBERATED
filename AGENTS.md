@@ -1,4 +1,4 @@
-# AGENTS.md: bring up AEON4-35B-A3B-LIBERATED (NVFP4, FP8, BF16) on DGX Spark
+# AGENTS.md: bring up AEON4-35B-A3B-LIBERATED (NVFP4, FP8, BF16) on DGX Spark or AMD ROCm
 
 You are an agent. You have no background on this model. That is fine. This file is enough on its own to get the model running and to connect the owner's harness.
 
@@ -33,6 +33,8 @@ uname -m; nvidia-smi --query-gpu=name --format=csv,noheader
 
 Expect `aarch64` and a line with `NVIDIA GB10`. Anything else is not supported by this image: stop and tell the owner.
 
+If `uname -m` prints `x86_64` and the machine has AMD GPUs, check `ls /dev/kfd /dev/dri`. If `/dev/kfd` exists and the owner wants the AMD ROCm setup (tested on 2x AMD Radeon AI PRO R9700), use the ROCm row in [Other setups](#setups). Otherwise stop and tell the owner.
+
 If the default applies (one Spark, NVFP4, dedicated), paste this on the Spark:
 
 ```bash
@@ -54,6 +56,8 @@ The command checks the machine, downloads the Compose file and the pinned model 
 - Before a download, the command checks for 12 GiB of available memory. The download limits its own buffer memory (hf_xet download buffer limit 1 GB). Without that limit, the download process reached 7.8 GB and 9.6 GB of memory on a DGX Spark.
 
 On 2026-12-25 the default single-Spark setup (one Spark, NVFP4, dedicated) was deployed end to end with the published command above on a real DGX Spark. From the paste at 09:14:06 ET to `AEON4 READY` at 09:26:19 ET took about 12 minutes, including the full download of about 66 GB. The log check printed `attn_in=True`, the chat check and the tool-call check passed, the port was open on `127.0.0.1` only, a Hermes agent read a file with its own tool and answered correctly, and after `docker stop aeon4` and `docker start aeon4` the server was ready again in under 3 minutes. That run used the version published before the fixes in this file for existing model folders, the stopped status, file ownership and download memory; those fixes were tested in simulation only.
+
+Later on 2026-12-25 the fixed quick start (the version this file describes) was run end to end on a real DGX Spark, with the production server on that Spark paused during the test. The existing model folder on the Spark was left unchanged, and the pinned model was downloaded into a folder named with the revision, `AEON4-35B-A3B-LIBERATED-NVFP4-143463c67b3b`, which was recorded in `~/aeon4-deploy/model-paths.env`. An existing complete copy of the pinned drafter was reused unchanged. The downloaded folder and all of its files belonged to the user who ran the command, not to root. During the download of about 66 GB, available memory stayed above 115 GiB, and the download container used at most about 2.8 GiB. The server reached `AEON4 READY` with `attn_in=True`, answered the chat and tool-call checks, and listened on `127.0.0.1` only. Running the command again while the server was ready did not download anything again. After `docker stop aeon4`, the command printed `AEON4 STOPPED` and exited with code 3 without starting anything; after `docker start aeon4`, it printed `AEON4 READY` again. The live speed check rejected the burst samples of the second agent prompt on all 3 tries and left them out of the median.
 
 **Run the same command again to check progress.** Rerunning never starts a second deploy. It prints one stage and returns at once:
 
@@ -83,6 +87,7 @@ Use the first row that matches the owner's answers. Two or four Sparks must be l
 | 2 Sparks, BF16 | measured config, Dec 16-17 | `curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-bf16-tp2.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> bash ~/aeon4-quickstart.sh` |
 | 2 Sparks, NVFP4 | derived, not yet benchmarked on this image | `curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-nvfp4-tp2.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> bash ~/aeon4-quickstart.sh` |
 | 4 Sparks, NVFP4 | derived, not yet benchmarked on this image | `curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-nvfp4-tp4.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> AEON4_RANK=<0 head, 1-3 others> bash ~/aeon4-quickstart.sh` |
+| x86_64 host with 2x AMD Radeon AI PRO R9700 (ROCm, TP=2), FP8 | tested on 2x R9700; may work on other AMD ROCm setups | `curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-rocm-r9700.sh -o ~/aeon4-quickstart.sh && bash ~/aeon4-quickstart.sh` |
 
 Multi-node:
 

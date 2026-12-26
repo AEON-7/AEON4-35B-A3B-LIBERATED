@@ -32,3 +32,5 @@ curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main
 ```
 
 Expect: one line per prompt type with its median decode tok/s, then the geomean. Compare with the table above. The agent samples can vary a lot, because some agent answers are short. The speed check rejects a sample above 600 tok/s, or more than 3 times the rate from the first output chunk to the end of the stream, prints it as `rejected sample`, retries that prompt up to 2 more times, and leaves rejected samples out of the median.
+
+On 2026-12-25 the quick start was run end to end on a real DGX Spark with the fixes for existing model folders, the stopped status, file ownership and download memory. The existing model folder was left unchanged, the pinned model was downloaded into a revision-named folder owned by the user, a deliberate `docker stop aeon4` was reported as `AEON4 STOPPED` with exit code 3, and this speed check rejected the burst samples of the second agent prompt and left them out of the median. The published speeds in the table above are unchanged.

@@ -1,0 +1,121 @@
+# AEON4-35B-A3B-LIBERATED-FP8, 2x AMD Radeon AI PRO R9700 (ROCm, TP=2).
+# Tested on 2x AMD Radeon AI PRO R9700 (32 GB each, 64 GB total VRAM, gfx1201, ROCm).
+# May also work on other AMD ROCm setups.
+# Written by the AGENTS.md quick start. Do not change the serve flags.
+name: aeon4
+
+x-image: &aeon4-image "ghcr.io/aeon-7/aeon-vllm-ultimate-rocm@sha256:5ee533352f49a506a7b772baa864d4daa237a2ece2cf9072d4937310a124e43b"
+
+services:
+  download:
+    image: *aeon4-image
+    container_name: aeon4-download
+    entrypoint: ["/bin/bash", "/aeon4/download.sh"]
+    restart: "no"
+    environment:
+      MODEL_REPO: "AEON-7/AEON4-35B-A3B-LIBERATED-FP8"
+      MODEL_REV: "dc88bb18549be6eddc211f472af459125487eaa0"
+      MODEL_SUBDIR: "AEON4-35B-A3B-LIBERATED-FP8"
+      AEON4_MODEL_SUBDIR: "${AEON4_MODEL_SUBDIR:-AEON4-35B-A3B-LIBERATED-FP8}"
+      AEON4_DRAFT_SUBDIR: "${AEON4_DRAFT_SUBDIR:-Qwen4-35B-A3B-DFlash2}"
+      AEON4_MODEL_WRITE: "${AEON4_MODEL_WRITE:-1}"
+      AEON4_DRAFT_WRITE: "${AEON4_DRAFT_WRITE:-1}"
+      AEON4_UID: "${AEON4_UID:-0}"
+      AEON4_GID: "${AEON4_GID:-0}"
+      DRAFT_REV: "c5a9152602aa9af9165e518f1df3aa09688217fe"
+      HF_TOKEN: "${HF_TOKEN:-}"
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models
+        target: /models
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./download.sh
+        target: /aeon4/download.sh
+        read_only: true
+
+  serve:
+    image: *aeon4-image
+    container_name: aeon4
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    ipc: host
+    shm_size: 16g
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp=unconfined
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - video
+      - render
+    ulimits:
+      memlock: -1
+    ports:
+      - "${AEON4_BIND:-127.0.0.1}:${AEON4_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${HOME}/aeon-models/${AEON4_MODEL_SUBDIR:-AEON4-35B-A3B-LIBERATED-FP8}
+        target: /model
+        read_only: true
+      - type: bind
+        source: ${HOME}/aeon-models/${AEON4_DRAFT_SUBDIR:-Qwen4-35B-A3B-DFlash2}
+        target: /draft
+        read_only: true
+    environment:
+      HIP_VISIBLE_DEVICES: "0,1"
+      ROCR_VISIBLE_DEVICES: "0,1"
+      VLLM_ROCM_USE_AITER: "0"
+      HSA_ENABLE_SDMA: "0"
+      GPU_MAX_HW_QUEUES: "1"
+      NCCL_P2P_DISABLE: "0"
+      HSA_ENABLE_IPC_MODE_LEGACY: "0"
+      VLLM_NO_USAGE_STATS: "1"
+      HF_HUB_OFFLINE: "1"
+      AEON_FP8_LM_HEAD: "0"
+    env_file:
+      - path: ./serve.env
+        required: false
+    entrypoint: ["vllm"]
+    command:
+      - serve
+      - /model
+      - --served-model-name
+      - aeon4
+      - --trust-remote-code
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --tensor-parallel-size
+      - "2"
+      - --max-model-len
+      - "65536"
+      - --max-num-seqs
+      - "32"
+      - --gpu-memory-utilization
+      - "0.85"
+      - --enable-prefix-caching
+      - --disable-custom-all-reduce
+      - --engram-config
+      - '{"cpu_offload":true,"disk_offload":false}'
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --reasoning-parser
+      - qwen4
+      - --override-generation-config
+      - '{"repetition_penalty":1.0,"max_new_tokens":8192}'
+      - --speculative-config
+      - '{"method":"dflash","model":"/draft","num_speculative_tokens":7}'
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 20m

@@ -163,7 +163,8 @@ Go down the table. Use the first row that matches. Each row names exactly one se
 
 | If | Go to | Build | Status |
 |---|---|---|---|
-| `uname -m` is `x86_64`, or the GPU is not GB10 | STOP. Not supported by this image. | - | - |
+| `uname -m` is `x86_64` and `/dev/kfd` exists (AMD ROCm GPUs), and the user wants the AMD ROCm setup | [Setup ROCM: 2x AMD Radeon AI PRO R9700, TP=2, FP8](#rocm) | FP8 | tested on 2x R9700; may work on other AMD ROCm setups |
+| `uname -m` is `x86_64` without AMD ROCm GPUs, or the GPU is neither GB10 nor AMD ROCm | STOP. Not supported. | - | - |
 | The user asked for FP8, and there is 1 node | [Setup FP8-1: one Spark, FP8](#fp8-1) | FP8 | not yet benchmarked on this image |
 | The user asked for FP8, and there are 2 nodes | [Setup FP8-2: two Sparks, TP=2, FP8](#fp8-2) | FP8 | measured config, Dec 16-17 (util 0.80; see the memory note in that setup) |
 | The user asked for BF16, and there are 2 nodes | [Setup BF16-2: two Sparks, TP=2, BF16](#bf16-2) | BF16 | measured config, Dec 16-17 (util 0.75) |
@@ -180,6 +181,32 @@ Earlier single-Spark NVFP4 recipes (MTP-1, and DFlash2 lz3 for single user / voi
 If the free disk or memory is less than your setup needs, stop and tell the user how much is missing.
 
 <a id="dedicated"></a>
+## Docker Compose by hand (TP=1, TP=2, TP=4)
+
+The quick start scripts download one Compose file per setup and run it. To do the same by hand, download the Compose file for your setup and `compose/download.sh` into `~/aeon4-deploy`, then run `docker compose up -d` there. The `download` service fetches the pinned model and drafter and exits; the server starts after it.
+
+| Setup | Compose file |
+|---|---|
+| 1x DGX Spark, NVFP4, dedicated | `compose/dedicated.yaml` |
+| 1x DGX Spark, NVFP4, shared | `compose/shared.yaml` |
+| 1x DGX Spark, FP8 | `compose/fp8-single.yaml` |
+| 1x DGX Spark, BF16 | `compose/bf16-single.yaml` |
+| 2x DGX Sparks, FP8, TP=2 | `compose/fp8-tp2.yaml` |
+| 2x DGX Sparks, BF16, TP=2 | `compose/bf16-tp2.yaml` |
+| 2x DGX Sparks, NVFP4, TP=2 | `compose/nvfp4-tp2.yaml` |
+| 4x DGX Sparks, NVFP4, TP=4 | `compose/nvfp4-tp4.yaml` |
+| 2x AMD Radeon AI PRO R9700, ROCm, TP=2 | `compose/rocm-r9700-tp2.yaml` |
+
+```bash
+mkdir -p ~/aeon4-deploy && cd ~/aeon4-deploy
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/dedicated.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/download.sh -o download.sh
+docker compose up -d
+docker compose ps
+```
+
+On TP=2 and TP=4, the multi-node Compose files need the same `AEON4_HEAD_IP`, `AEON4_NET_IF` and, on TP=4, `AEON4_RANK` values as the quick start, plus the API key. The quick start writes these for you, so prefer it on multi-node setups. The `docker run` steps in each setup below are the other manual path.
+
 ## Setup DEDICATED: one Spark, AEON stack (NVFP4, recommended, measured)
 
 This is the recommended setup for one DGX Spark that serves only this model. Measured on one DGX Spark on 2026-12-16 against stock vLLM at the same util 0.80: 2.49x single-stream decode speed, 1.37x at 32 concurrent requests, 1.17x at 64 concurrent requests, and a faster cold first token on 8k and 60k prompts. Details: [AEON4 on DGX Spark: stock vLLM vs fully optimized](https://cursor.com/canvas/store-660874f5-6604-40d7-bf2d-c866b59e0a8d/dff2a32f-e5ca-473b-8f31-d0f007d6589e).
@@ -2002,6 +2029,76 @@ If you fixed a problem with the Troubleshooting section, also tell the user that
 Then continue with [Functional checks](#functional-checks), [Connect your harness](#connect-harness) and the [final report](#final-report).
 
 <a id="functional-checks"></a>
+<a id="rocm"></a>
+## Setup ROCM: 2x AMD Radeon AI PRO R9700, TP=2, FP8 (ROCm)
+
+Tested on a 2x AMD Radeon AI PRO R9700 rig (32 GB VRAM each, 64 GB total, gfx1201, ROCm) with the ROCm r9 image. It may also work on other AMD ROCm setups, for example other dual-GPU or multi-GPU ROCm rigs with at least 64 GB total VRAM, possibly with adjusted tensor-parallel or VRAM settings. The one-command path is `compose/quickstart-rocm-r9700.sh`. The steps below do the same by hand.
+
+### Step 1. Check the hardware
+
+```bash
+uname -m; ls -l /dev/kfd /dev/dri; docker compose version
+```
+
+Expect: `x86_64`, `/dev/kfd`, the render nodes in `/dev/dri` (at least 2 GPUs), and Docker Compose v2 or newer.
+
+### Step 2. Get the Compose files
+
+```bash
+mkdir -p ~/aeon4-deploy ~/aeon-models && cd ~/aeon4-deploy
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/rocm-r9700-tp2.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/download.sh -o download.sh
+docker pull ghcr.io/aeon-7/aeon-vllm-ultimate-rocm@sha256:5ee533352f49a506a7b772baa864d4daa237a2ece2cf9072d4937310a124e43b
+```
+
+The Compose file pins model `AEON-7/AEON4-35B-A3B-LIBERATED-FP8` at revision `dc88bb18549be6eddc211f472af459125487eaa0` and drafter `incoai/Qwen4-35B-A3B-DFlash2` at revision `c5a9152602aa9af9165e518f1df3aa09688217fe`. By default it stores them in `~/aeon-models/AEON4-35B-A3B-LIBERATED-FP8` and `~/aeon-models/Qwen4-35B-A3B-DFlash2`. If those folders already hold other files, do not overwrite them: set other folder names in `~/aeon4-deploy/.env`, for example `AEON4_MODEL_SUBDIR=AEON4-35B-A3B-LIBERATED-FP8-dc88bb18549b`. The quick start script makes this choice for you.
+
+### Step 3. Download and start with Docker Compose
+
+```bash
+cd ~/aeon4-deploy && docker compose up -d
+```
+
+The `download` service downloads the model and drafter and exits; then the `serve` service starts. Watch it with `docker compose logs -f serve`.
+
+Equivalent `docker run` for the server, after the download has finished:
+
+```bash
+docker run -d --name aeon4 --restart unless-stopped \
+  --device /dev/kfd --device /dev/dri --group-add video --group-add render \
+  --cap-add SYS_PTRACE --security-opt seccomp=unconfined --ipc host --shm-size 16g \
+  --ulimit memlock=-1 \
+  -p 127.0.0.1:8000:8000 \
+  -e HIP_VISIBLE_DEVICES=0,1 -e ROCR_VISIBLE_DEVICES=0,1 \
+  -e VLLM_ROCM_USE_AITER=0 -e HSA_ENABLE_SDMA=0 -e GPU_MAX_HW_QUEUES=1 \
+  -e NCCL_P2P_DISABLE=0 -e HSA_ENABLE_IPC_MODE_LEGACY=0 \
+  -e VLLM_NO_USAGE_STATS=1 -e HF_HUB_OFFLINE=1 -e AEON_FP8_LM_HEAD=0 \
+  -v ~/aeon-models/AEON4-35B-A3B-LIBERATED-FP8:/model:ro \
+  -v ~/aeon-models/Qwen4-35B-A3B-DFlash2:/draft:ro \
+  --entrypoint vllm ghcr.io/aeon-7/aeon-vllm-ultimate-rocm@sha256:5ee533352f49a506a7b772baa864d4daa237a2ece2cf9072d4937310a124e43b \
+  serve /model --served-model-name aeon4 --trust-remote-code \
+    --host 0.0.0.0 --port 8000 --tensor-parallel-size 2 \
+    --max-model-len 65536 --max-num-seqs 32 --gpu-memory-utilization 0.85 \
+    --enable-prefix-caching --disable-custom-all-reduce \
+    --engram-config '{"cpu_offload":true,"disk_offload":false}' \
+    --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4 \
+    --override-generation-config '{"repetition_penalty":1.0,"max_new_tokens":8192}' \
+    --speculative-config '{"method":"dflash","model":"/draft","num_speculative_tokens":7}'
+```
+
+The default uses 7 speculative tokens, which was fastest for one stream. For heavy concurrency (about 12 or more requests at once), use 3 speculative tokens instead and add a compilation limit: replace `"num_speculative_tokens":7` with `"num_speculative_tokens":3` and add `--compilation-config '{"max_cudagraph_capture_size":128}'`.
+
+The benchmark launches of this recipe used `--max-model-len 131072`. This file keeps `--max-model-len 65536`, the context used by every recipe here.
+
+### Step 4. Wait until the server is healthy
+
+```bash
+timeout 1800 bash -c 'until curl -sf http://localhost:8000/health; do sleep 10; done' && echo READY
+docker logs aeon4 2>&1 | grep 'attn_in=True'
+```
+
+Expect: `READY`, and a log line with `attn_in=True`. Then run the [Functional checks](#functional-checks).
+
 ## Functional checks
 
 Do these after the setup's own steps, on the machine that runs the server (the head node on multi-node setups). If `$PORT` is empty, run `export PORT=8000` first.

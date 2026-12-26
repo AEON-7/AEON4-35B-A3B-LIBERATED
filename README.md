@@ -8,6 +8,64 @@ If AEON4 is valuable to you, please consider supporting the work on LotusMake. E
 
 **AEON4 is Qwen4-35B-A3B with its refusals removed.** Qwen4-35B-A3B is the Qwen team's (Alibaba) open-weight mixture-of-experts model: 35 billion parameters in total, about 3 billion used per token, so it runs fast on a single DGX Spark. AEON4 changes one small part of its weights so it answers instead of refusing, and leaves everything else as Qwen built it.
 
+## Quick Start
+
+Each setup below is one copy-paste command. It checks the machine, downloads the Compose file, the pinned model and the DFlash2 drafter, and starts the server in the background. Run the same command again to see progress, until it prints `AEON4 READY`. The step-by-step manual commands are further down in [Manual deployment](#manual-deployment) and in [docs/manual-deploy.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/docs/manual-deploy.md).
+
+### 1. 1x DGX Spark (TP=1)
+
+![1x DGX Spark, TP=1 architecture](assets/arch-spark-tp1.png)
+
+NVFP4, dedicated profile (default). Paste this on the Spark:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-dedicated.sh -o ~/aeon4-quickstart.sh && bash ~/aeon4-quickstart.sh
+```
+
+Other single-Spark setups use the same kind of command with a different script: shared profile (the Spark also runs ComfyUI or other apps; lower performance and capacity than dedicated) `quickstart-shared.sh`, FP8 `quickstart-fp8-single.sh`, BF16 `quickstart-bf16-single.sh`. See [Other setups](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups).
+
+### 2. 2x DGX Sparks (TP=2)
+
+![2x DGX Sparks, TP=2 architecture](assets/arch-spark-tp2.png)
+
+FP8 (measured config), on each node:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-fp8-tp2.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> bash ~/aeon4-quickstart.sh
+```
+
+BF16 (measured config), on each node:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-bf16-tp2.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> bash ~/aeon4-quickstart.sh
+```
+
+NVFP4 TP=2 (derived, not yet benchmarked on this image) uses `quickstart-nvfp4-tp2.sh` the same way. Start the head node first, then the worker right after. How to find the RoCE IP and interface is in [AGENTS.md](https://github.com/AEON-7/AEON4-35B-A3B-LIBERATED/blob/main/AGENTS.md#setups).
+
+### 3. 4x DGX Sparks (TP=4)
+
+![4x DGX Sparks, TP=4 architecture](assets/arch-spark-tp4.png)
+
+NVFP4 TP=4 (derived, not yet benchmarked on this image), on each node, with `AEON4_RANK=0` on the head and `1`, `2` or `3` on the workers:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-nvfp4-tp4.sh -o ~/aeon4-quickstart.sh && AEON4_HEAD_IP=<head RoCE IP> AEON4_NET_IF=<this node's RoCE interface> AEON4_RANK=<0 head, 1-3 others> bash ~/aeon4-quickstart.sh
+```
+
+Start the head node first, then the three workers right after.
+
+### 4. 2x AMD Radeon AI PRO R9700 / AMD ROCm (TP=2)
+
+![2x AMD Radeon AI PRO R9700, ROCm, TP=2 architecture](assets/arch-rocm-r9700.png)
+
+FP8, ROCm r9 image. Paste this on the R9700 host:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AEON-7/AEON4-35B-A3B-LIBERATED/main/compose/quickstart-rocm-r9700.sh -o ~/aeon4-quickstart.sh && bash ~/aeon4-quickstart.sh
+```
+
+This setup was tested on a 2x AMD Radeon AI PRO R9700 rig (32 GB each, 64 GB total VRAM, gfx1201, ROCm). It may also work on other AMD ROCm setups, for example other dual-GPU or multi-GPU ROCm rigs with at least 64 GB total VRAM, possibly with adjusted tensor-parallel or VRAM settings.
+
 ## Refusals gone. Capability up.
 
 ![AEON4 vs stock Qwen4 at a glance](assets/at-a-glance.png)
@@ -55,7 +113,10 @@ Sizes: sum of each repo's safetensors from the Hugging Face API; the n-gram tabl
 
 Collection: [AEON-7 / Qwen4](https://huggingface.co/collections/AEON-7/qwen4-6b1f6f8181b4f816482cab99)
 
-## Quickstart
+<a id="manual-deployment"></a>
+## Manual deployment
+
+The sections below give the detailed setup notes for each configuration. The one-command deploys are in [Quick Start](#quick-start) at the top. On 2026-12-25 the quick-start fixes were verified end to end on a real DGX Spark: an existing model folder was left unchanged and the pinned model went into a revision-named folder, the downloaded files belonged to the user, available memory stayed above 115 GiB during the download of about 66 GB, a rerun while ready downloaded nothing again, `docker stop aeon4` was reported as `AEON4 STOPPED` with exit code 3, and the live speed check rejected the burst samples of the second agent prompt.
 
 ### One copy-paste deploy: 1x DGX Spark, NVFP4, dedicated (default)
 
